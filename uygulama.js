@@ -1891,6 +1891,186 @@ async function makineBilgisayardanAl(dosya) {
   }
 }
 
+// --- Excel'den Al (masaüstündekiyle aynı kurallar) ---
+// .xlsx bir ZIP'tir; içindeki dosyalar çoğunlukla sıkıştırılmıştır (deflate). Telefonun kendi açıcısıyla
+// (DecompressionStream, iOS 16.4+) açılır, tablo XML'den okunur. Başlık satırı adlarından bulunur (BAŞLAMA / BİTİŞ /
+// KUYU / METRAJ ya da YAPILAN; varsa ÖNERİLEN, MAKİNE, USTA). Makine sütunu yoksa başlığın üstündeki yazılardan
+// ("TSM" -> TSM-750), sayfa ya da dosya adından, o da yoksa seçili makineden. Kayıtlar seçili aya eklenir; aynı ay +
+// makine + kuyu + başlama tarihli satır yeniden eklenmez, güncellenir; dosyada olmayan sütun mevcut değeri silmez.
+async function zipAc(tampon) {
+  const v = new DataView(tampon), dosyalar = {};
+  let son = -1;
+  for (let i = tampon.byteLength - 22; i >= Math.max(0, tampon.byteLength - 65557); i--) {
+    if (v.getUint32(i, true) === 0x06054b50) { son = i; break; }
+  }
+  if (son < 0) throw new Error("Excel (.xlsx) dosyası değil");
+  let konum = v.getUint32(son + 16, true);
+  const adet = v.getUint16(son + 10, true), cozucu = new TextDecoder();
+  for (let n = 0; n < adet; n++) {
+    if (v.getUint32(konum, true) !== 0x02014b50) throw new Error("dosya bozuk");
+    const yontem = v.getUint16(konum + 10, true), boy = v.getUint32(konum + 20, true);
+    const adBoy = v.getUint16(konum + 28, true), ekBoy = v.getUint16(konum + 30, true), notBoy = v.getUint16(konum + 32, true);
+    const yerel = v.getUint32(konum + 42, true);
+    const ad = cozucu.decode(new Uint8Array(tampon, konum + 46, adBoy));
+    const veri = new Uint8Array(tampon, yerel + 30 + v.getUint16(yerel + 26, true) + v.getUint16(yerel + 28, true), boy);
+    if (yontem === 0) dosyalar[ad] = veri;
+    else if (yontem === 8) {
+      if (typeof DecompressionStream === "undefined") throw new Error("bu telefonun tarayıcısı Excel dosyasını açamıyor (iOS 16.4 ya da daha yenisi gerekir)");
+      const akis = new Blob([veri]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      dosyalar[ad] = new Uint8Array(await new Response(akis).arrayBuffer());
+    }
+    konum += 46 + adBoy + ekBoy + notBoy;
+  }
+  return dosyalar;
+}
+
+const xmlOku = (bayt) => new DOMParser().parseFromString(new TextDecoder().decode(bayt), "application/xml");
+
+// [{ad, satirlar: [[hücre, ...], ...]}]; hücre: metin, sayı ya da null
+async function excelSayfalari(tampon) {
+  const z = await zipAc(tampon);
+  if (!z["xl/workbook.xml"]) throw new Error("Excel (.xlsx) dosyası değil");
+  const ortak = z["xl/sharedStrings.xml"]
+    ? [...xmlOku(z["xl/sharedStrings.xml"]).getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent).join(""))
+    : [];
+  const hedefler = {};
+  if (z["xl/_rels/workbook.xml.rels"]) {
+    for (const r of xmlOku(z["xl/_rels/workbook.xml.rels"]).getElementsByTagName("Relationship")) hedefler[r.getAttribute("Id")] = r.getAttribute("Target");
+  }
+  const sutunNo = (ref) => [...ref.replace(/\d+/g, "")].reduce((t, h) => t * 26 + h.charCodeAt(0) - 64, 0) - 1;
+  const sonuc = [];
+  for (const [sira, sh] of [...xmlOku(z["xl/workbook.xml"]).getElementsByTagName("sheet")].entries()) {
+    const hedef = hedefler[sh.getAttribute("r:id")] || `worksheets/sheet${sira + 1}.xml`;
+    const yol = hedef.startsWith("/") ? hedef.slice(1) : "xl/" + hedef.replace(/^\.\//, "");
+    if (!z[yol]) continue;
+    const satirlar = [];
+    for (const row of xmlOku(z[yol]).getElementsByTagName("row")) {
+      const satir = [];
+      for (const c of row.getElementsByTagName("c")) {
+        const tur = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent;
+        let deger = null;
+        if (tur === "s") deger = ortak[Number(v)] ?? null;
+        else if (tur === "inlineStr") deger = [...c.getElementsByTagName("t")].map((t) => t.textContent).join("");
+        else if (tur === "str" || tur === "e") deger = v ?? null;
+        else if (v !== undefined && v !== "") deger = Number(v);
+        satir[c.getAttribute("r") ? sutunNo(c.getAttribute("r")) : satir.length] = deger;
+      }
+      satirlar.push(Array.from(satir, (x) => (x === undefined ? null : x)));
+    }
+    sonuc.push({ ad: sh.getAttribute("name") || "", satirlar });
+  }
+  return sonuc;
+}
+
+function excelMakinesi(yazi) {
+  yazi = String(yazi ?? "").trim().toLocaleUpperCase("tr-TR");
+  if (!yazi) return null;
+  for (const m of MAKINELER) if (yazi === m || yazi.includes(m)) return m;
+  for (const m of MAKINELER) if (yazi.length >= 3 && m.startsWith(yazi)) return m;  // kısaltma: "TSM" -> "TSM-750"
+  return null;
+}
+
+function excelTarihi(deger) {
+  if (typeof deger === "number" && Number.isFinite(deger)) {  // Excel tarih seri numarası
+    const t = new Date(Date.UTC(1899, 11, 30) + Math.round(deger) * 86400000);
+    return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
+  }
+  return makineTarihCoz(String(deger ?? ""));
+}
+
+function excelMetraji(deger) {
+  if (deger === null || deger === undefined || deger === "") return null;
+  const sayi = typeof deger === "number" ? deger : sayiya(String(deger));
+  return sayi === null || !Number.isFinite(sayi) || sayi < 0 ? null : r2(sayi);
+}
+
+function makineExceliniOku(sayfalar, varsayilanMakine, dosyaAdi) {
+  const buyuk = (h) => (h === null || h === undefined ? "" : String(h).trim().toLocaleUpperCase("tr-TR"));
+  const dosyaMakinesi = excelMakinesi(dosyaAdi.replace(/\.[^.]+$/, "").replace(/_/g, " "));
+  const gelenler = [];
+  for (const sayfa of sayfalar) {
+    let basliklar = null, bulunanlar = null;
+    const ustYazilar = [], kayitlar = [];
+    for (const satir of sayfa.satirlar) {
+      const hucreler = satir.map(buyuk);
+      if (!basliklar) {
+        if (hucreler.some((h) => h.includes("KUYU")) && hucreler.some((h) => h.includes("BAŞLAMA"))) {
+          const sutun = (...adlar) => { const i = hucreler.findIndex((h) => adlar.some((a) => h.includes(a))); return i < 0 ? null : i; };
+          // yapılan: "YAPILAN" ya da (eski Excel'lerde) yalnızca "METRAJ"; "ÖNERİLEN METRAJ" yapılan sayılmaz
+          const genelMetraj = hucreler.findIndex((h) => h.includes("METRAJ") && !h.includes("ÖNERİLEN") && !h.includes("TOPLAM"));
+          basliklar = { baslama: sutun("BAŞLAMA"), bitis: sutun("BİTİŞ", "BITIS"), kuyu: sutun("KUYU"),
+            yapilan: sutun("YAPILAN") ?? (genelMetraj < 0 ? null : genelMetraj), onerilen: sutun("ÖNERİLEN"), makine: sutun("MAKİNE"), usta: sutun("USTA") };
+          bulunanlar = ["bitis", "onerilen", "yapilan", "usta"].filter((a) => basliklar[a] !== null);
+        } else ustYazilar.push(...hucreler.filter(Boolean));
+        continue;
+      }
+      const al = (ad) => (basliklar[ad] === null ? null : satir[basliklar[ad]] ?? null);
+      if (hucreler.some((h) => h.includes("TOPLAM"))) break;
+      const kuyu = buyuk(al("kuyu")), baslama = excelTarihi(al("baslama"));
+      if (!kuyu || !baslama) continue;  // boş satır
+      const bitis = basliklar.bitis === null ? null : excelTarihi(al("bitis"));
+      kayitlar.push({ baslama: makineTarihYazisi(baslama), bitis: makineTarihYazisi(bitis), kuyu,
+        onerilen: excelMetraji(al("onerilen")), yapilan: excelMetraji(al("yapilan")),
+        makine: excelMakinesi(al("makine")), usta: buyuk(al("usta")), sutunlar: bulunanlar });
+    }
+    if (!kayitlar.length) continue;
+    const sayfaMakinesi = [...ustYazilar, sayfa.ad].map(excelMakinesi).find(Boolean) || dosyaMakinesi || varsayilanMakine;
+    for (const k of kayitlar) {
+      k.makine = k.makine || sayfaMakinesi;
+      if (!USTALAR.includes(k.usta)) k.usta = "";
+      gelenler.push(k);
+    }
+  }
+  return gelenler;
+}
+
+async function makineExceldenAl(dosya) {
+  let gelenler;
+  try {
+    gelenler = makineExceliniOku(await excelSayfalari(await dosya.arrayBuffer()), makineVerisi().makine, dosya.name);
+  } catch (hata) {
+    return hataGoster("Excel okunamadı: " + (hata?.message || hata) + ". Dosya .xlsx olmalı.");
+  }
+  if (!gelenler.length) return hataGoster("Dosyada kuyu satırı bulunamadı. Başlık satırında BAŞLAMA TARİHİ ve KUYU ADI sütunları olmalı.");
+  const makineler = [...new Set(gelenler.map((k) => k.makine))].join(", ");
+  const ornek = gelenler.slice(0, 8).map((k) => `${k.baslama} – ${k.bitis || DEVAM_EDIYOR}  ${k.kuyu}  ${makineMetrajYazisi(k.yapilan) || "-"}`).join("\n")
+    + (gelenler.length > 8 ? `\n… ve ${gelenler.length - 8} kuyu daha` : "");
+  const cevap = await sor("Excel'den Al", `${dosya.name}\n\n${gelenler.length} kuyu bulundu (makine: ${makineler}):\n${ornek}\n\n${makineAyYazisi()} ayına eklensin mi? (Ay yanlışsa Vazgeç deyip üstten ayı seçin.)`,
+    [["Ekle", true, true], ["Vazgeç", false]]);
+  if (!cevap) return;
+  const v = makineVerisi(), ay = makineAyAnahtari(), simdi = Date.now();
+  const anahtar = (k) => [k.ay, k.makine, String(k.kuyu || "").toLocaleUpperCase("tr-TR"), k.baslama].join("|");
+  const kayitlar = v.kayitlar.map((k) => ({ ...k }));
+  const konum = new Map(kayitlar.map((k, i) => [anahtar(k), i]));
+  let eklenen = 0, guncellenen = 0;
+  gelenler.forEach((gelen, i) => {
+    const { sutunlar, ...kayit } = gelen;
+    Object.assign(kayit, { ay, guncelleme: simdi + i });
+    const yer = konum.get(anahtar(kayit));
+    if (yer !== undefined) {
+      // yalnız dosyada bulunan sütunlar güncellenir; usta boş hücreyle silinmez
+      const degisen = {};
+      for (const a of ["bitis", "onerilen", "yapilan"]) if (sutunlar.includes(a)) degisen[a] = kayit[a];
+      if (sutunlar.includes("usta") && kayit.usta) degisen.usta = kayit.usta;
+      if (Object.entries(degisen).some(([a, d]) => (kayitlar[yer][a] ?? null) !== (d ?? null))) {
+        kayitlar[yer] = { ...kayitlar[yer], ...degisen, guncelleme: kayit.guncelleme };
+        guncellenen++;
+      }
+      return;
+    }
+    kayit.kimlik = yeniKimlik();
+    kayitlar.push(kayit);
+    konum.set(anahtar(kayit), kayitlar.length - 1);
+    eklenen++;
+  });
+  if ((eklenen || guncellenen) && !makineYaz({ kayitlar, sonDegisiklik: Date.now() })) return hataGoster("Kayıt yazılamadı; telefonda yer kalmamış olabilir.");
+  makineFormuTemizle();
+  makineCiz();
+  kaydetIsaretiniCiz();
+  const zatenVardi = gelenler.length - eklenen - guncellenen;
+  durumYaz(`Excel'den alındı: ${eklenen} kuyu eklendi${guncellenen ? `, ${guncellenen} güncellendi` : ""}${zatenVardi ? `, ${zatenVardi} zaten vardı` : ""}`);
+}
+
 function makineAc() {
   katmaniKapat("katman-kuyular");
   katmaniAc("katman-makine");
@@ -1923,6 +2103,11 @@ function makineBagla() {
   $("dugme-makine-excel").onclick = makineExcelIndir;
   $("dugme-makine-excel-alt").onclick = makineExcelIndir;
   $("dugme-makine-gonder").onclick = makineBilgisayaraGonder;
+  $("makine-excelden").onchange = async () => {
+    const dosya = $("makine-excelden").files[0];
+    $("makine-excelden").value = "";
+    if (dosya) await makineExceldenAl(dosya);
+  };
   $("makine-bilgisayardan").onchange = async () => {
     const dosya = $("makine-bilgisayardan").files[0];
     $("makine-bilgisayardan").value = "";
@@ -3841,7 +4026,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v46";
+const SURUM = "v47";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
