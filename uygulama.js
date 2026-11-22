@@ -82,8 +82,11 @@ function kaydet() {
 
 function kaydetIsaretiniCiz() {
   const kayit = kuyular[aktifKimlik];
-  const bekleyen = !!kayit && ((kayit.veri.manevralar || []).length + (kayit.veri.birimler || []).length + (kayit.veri.numune_listesi?.karotlar || []).length + (kayit.veri.ud_listesi || []).length > 0 && !(kayit.disaAktarim >= kayit.guncelleme)
-);
+  // kaydedilecek bir şey var mı: manevra, birim, karot, UD ya da numune listesindeki YASS / not (yalnız not yazılmış olabilir)
+  const v = kayit?.veri;
+  const icerikVar = !!v && ((v.manevralar || []).length + (v.birimler || []).length + (v.numune_listesi?.karotlar || []).length
+    + (v.ud_listesi || []).length > 0 || !!String(v.numune_listesi?.not || "").trim() || !!String(v.numune_listesi?.yass || "").trim());
+  const bekleyen = icerikVar && !(kayit.disaAktarim >= kayit.guncelleme);
   $("kaydet-isareti").hidden = !bekleyen;
   // fotoğraf ve makine metrajı kendi düğmeleriyle gider: bekleyen varsa ☰ menüde ve sayfalarında yazar
   $("menu-fotolar-not").textContent = aktarilmamisFoto ? `${aktarilmamisFoto} gönderilmedi` : "";
@@ -3838,7 +3841,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v45";
+const SURUM = "v46";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
