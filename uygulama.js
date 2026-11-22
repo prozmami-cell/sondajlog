@@ -771,6 +771,7 @@ async function udSil() {
 function numuneListesiniDuzenle(liste) {
   const sonuc = { yass: "", karotlar: [], ...(liste || {}) };
   sonuc.yass = String(sonuc.yass || "");
+  sonuc.not = String(sonuc.not || "");  // listenin altına yazılan not (ör. "Uygun Numune Bulunamadı")
   sonuc.karotlar = (Array.isArray(sonuc.karotlar) ? sonuc.karotlar : [])
     .filter((k) => Array.isArray(k) && k.length >= 2).map((k) => [String(k[0]), String(k[1])]);
   return sonuc;
@@ -800,19 +801,23 @@ function numuneTarihSatiri() {
   return [tarih, "YASS: " + veri.numune_listesi.yass.trim()].filter(Boolean).join("    ").trim();
 }
 
+const numuneNotu = () => (veri.numune_listesi.not || "").trim();
+
 function numuneListesiMetni() {
-  return [numuneBasligi(), "", numuneTarihSatiri(), "", ...numuneSatirlari().map(([bas, bit, ad]) => `${bas}-${bit} - ${ad}`)].join("\n");
+  const satirlar = numuneSatirlari().map(([bas, bit, ad]) => `${bas}-${bit} - ${ad}`);
+  const notu = numuneNotu() ? [...(satirlar.length ? [""] : []), numuneNotu()] : [];  // not listenin altına, bir boş satırla
+  return [numuneBasligi(), "", numuneTarihSatiri(), "", ...satirlar, ...notu].join("\n");
 }
 
 function numuneCiz(alanlariDa = true) {
-  if (alanlariDa) $("numune-yass").value = veri.numune_listesi.yass;
+  if (alanlariDa) { $("numune-yass").value = veri.numune_listesi.yass; $("numune-not").value = veri.numune_listesi.not || ""; }
   const kap = $("numune-onizleme");
   kap.textContent = "";
   const yeni = (sinif, metin) => kap.appendChild(Object.assign(document.createElement("div"), { className: sinif, textContent: metin }));
   yeni("numune-baslik", numuneBasligi());
   yeni("numune-tarih", numuneTarihSatiri());
   const satirlar = numuneSatirlari();
-  if (!satirlar.length) yeni("bos-liste", "Henüz numune yok");
+  if (!satirlar.length && !numuneNotu()) yeni("bos-liste", "Henüz numune yok");
   for (const [bas, bit, ad, karot, kaynak] of satirlar) {
     const satir = yeni("numune-satir", "");
     satir.appendChild(Object.assign(document.createElement("span"), { textContent: `${bas}-${bit} - ${ad}` }));
@@ -825,6 +830,7 @@ function numuneCiz(alanlariDa = true) {
     sil.onclick = () => numuneKarotSil(karot);
     satir.appendChild(sil);
   }
+  if (numuneNotu()) yeni("numune-satir numune-not", numuneNotu());
 }
 
 function numuneKarotEkle() {
@@ -872,8 +878,18 @@ function numuneGorseli() {
   }
   basliklar.push(satir);
   const numuneler = numuneSatirlari().map(([bas, bit, ad]) => `${bas}-${bit} - ${ad}`);
+  // not listenin altına, sözcük sözcük satırlara bölünerek
+  b.font = yaziTipi;
+  const notlar = [];
+  satir = "";
+  for (const sozcuk of numuneNotu().split(/\s+/).filter(Boolean)) {
+    const aday = satir ? satir + " " + sozcuk : sozcuk;
+    if (satir && b.measureText(aday).width > GENISLIK - 2 * KENAR) { notlar.push(satir); satir = sozcuk; } else satir = aday;
+  }
+  if (satir) notlar.push(satir);
+  const notBoslugu = numuneler.length && notlar.length ? 40 : 0;
   tuval.width = GENISLIK;
-  tuval.height = 50 + 108 * basliklar.length + 92 + 60 + 95 + 78 * numuneler.length + 110;
+  tuval.height = 50 + 108 * basliklar.length + 92 + 60 + 95 + 78 * numuneler.length + notBoslugu + 78 * notlar.length + 110;
   b.fillStyle = "#000";
   b.fillRect(0, 0, tuval.width, tuval.height);
   b.fillStyle = "#E8E8E8";
@@ -886,6 +902,8 @@ function numuneGorseli() {
   b.fillText(numuneTarihSatiri(), KENAR, y);
   y += 60 + 95;
   for (const s of numuneler) { b.fillText(s, KENAR, y); y += 78; }
+  y += notBoslugu;
+  for (const s of notlar) { b.fillText(s, KENAR, y); y += 78; }
   return new Promise((tamam) => tuval.toBlob(tamam, "image/jpeg", 0.92));
 }
 
@@ -2013,7 +2031,7 @@ async function fotoEkle(tur, dosyalar) {
 // Bilgisayara aktarılınca orada da eskisinin yerine geçer.
 async function numuneyiFotolaraEkle() {
   if (!(veri.kuyu_bilgileri.kuyu || "").trim()) return hataGoster("Önce kuyu adını yazın (Manevra › Kuyu bilgileri); görsel kuyu adıyla kaydedilir.");
-  if (!numuneSatirlari().length) return hataGoster("Numune listesi boş; önce numuneleri ekleyin.");
+  if (!numuneSatirlari().length && !numuneNotu()) return hataGoster("Numune listesi boş; önce numuneleri ekleyin ya da not yazın.");
   try {
     const blob = await numuneGorseli();
     const dosya = new File([blob], "Numune Listesi.jpg", { type: "image/jpeg" });
@@ -3771,6 +3789,8 @@ function baglantilariKur() {
   $("dugme-birim-ekle").onclick = birimEkle;
   $("numune-yass").addEventListener("input", (olay) => { veri.numune_listesi.yass = olay.target.value; kaydet(); numuneCiz(false); });
   $("numune-rastlanmadi").onclick = () => { veri.numune_listesi.yass = "Rastlanmadı"; kaydet(); numuneCiz(); };
+  $("numune-not").addEventListener("input", (olay) => { veri.numune_listesi.not = olay.target.value; kaydet(); numuneCiz(false); });
+  $("numune-uygun-yok").onclick = () => { veri.numune_listesi.not = "Uygun Numune Bulunamadı"; kaydet(); numuneCiz(); };
   $("dugme-numune-ekle").onclick = numuneKarotEkle;
   $("dugme-ud-ekle").onclick = udEkle;
   $("dugme-ud-duzenle").onclick = udDuzenle;
@@ -3818,7 +3838,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v44";
+const SURUM = "v45";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
