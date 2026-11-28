@@ -82,10 +82,11 @@ function kaydet() {
 
 function kaydetIsaretiniCiz() {
   const kayit = kuyular[aktifKimlik];
-  // kaydedilecek bir şey var mı: manevra, birim, karot, UD ya da numune listesindeki YASS / not (yalnız not yazılmış olabilir)
+  // kaydedilecek bir şey var mı: manevra, birim, karot, UD, TCR sonucu (elle aralıkla manevrasız da olabilir)
+  // ya da numune listesindeki YASS / not (yalnız not yazılmış olabilir)
   const v = kayit?.veri;
   const icerikVar = !!v && ((v.manevralar || []).length + (v.birimler || []).length + (v.numune_listesi?.karotlar || []).length
-    + (v.ud_listesi || []).length > 0 || !!String(v.numune_listesi?.not || "").trim() || !!String(v.numune_listesi?.yass || "").trim());
+    + (v.ud_listesi || []).length + (v.tcr_sonuclari || []).length > 0 || !!String(v.numune_listesi?.not || "").trim() || !!String(v.numune_listesi?.yass || "").trim());
   const bekleyen = icerikVar && !(kayit.disaAktarim >= kayit.guncelleme);
   $("kaydet-isareti").hidden = !bekleyen;
   // fotoğraf ve makine metrajı kendi düğmeleriyle gider: bekleyen varsa ☰ menüde ve sayfalarında yazar
@@ -565,8 +566,10 @@ function tcrSeciliAralik() {
   if (bas === null) return null;
   const bit = alanOku("tcr-bit", "Bitiş");
   if (bit === null) return null;
-  if (bas < 0 || bit <= bas) { hataGoster("Bitiş, başlangıçtan büyük olmalı.", "tcr-bit"); return null; }
-  return `${yaziya(bas)}-${yaziya(bit)}`;
+  // aralık iki ondalıkla yazılır: karşılaştırma yuvarlanmış değerlerle (1,001-1,002 -> 1,00-1,00 sıfır uzunluk olmasın)
+  const b1 = r2(bas), b2 = r2(bit);
+  if (b1 < 0 || b2 <= b1) { hataGoster("Bitiş, başlangıçtan büyük olmalı (iki ondalıkla).", "tcr-bit"); return null; }
+  return `${yaziya(b1)}-${yaziya(b2)}`;
 }
 
 function tcrHesapla() {
@@ -4112,7 +4115,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v52";
+const SURUM = "v53";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
