@@ -543,10 +543,36 @@ function kManevralari() {
   return veri.manevralar.filter((m) => m[2] === "K").map((m) => `${m[0]}-${m[1]}`);
 }
 
-function tcrHesapla() {
+const ELLE_ARALIK = "__elle__";  // "Elle aralık gir…": manevra listesinde olmayan bir aralık
+
+// sonuçlar derinliğe göre (başlangıç, sonra bitiş); elle girilen aralıklar da yerine oturur
+function tcrSonuclariniSirala() {
+  const anahtar = (s) => String(s[0]).split("-").map((d) => sayiya(d) ?? Infinity);
+  veri.tcr_sonuclari.sort((a, b) => { const x = anahtar(a), y = anahtar(b); return (x[0] - y[0]) || (x[1] - y[1]) || 0; });
+}
+
+function tcrElleGoster(odakla = false) {
+  const elle = $("tcr-secim").value === ELLE_ARALIK;
+  $("tcr-elle").hidden = !elle;
+  if (elle && odakla) $($("tcr-bas").value.trim() ? "tcr-bit" : "tcr-bas").focus();
+}
+
+// seçili manevra ya da elle yazılan aralık ("3,20-4,10"); geçersizse null (hata gösterilir)
+function tcrSeciliAralik() {
   const secilen = $("tcr-secim").value;
-  const kListesi = kManevralari();
-  if (!kListesi.includes(secilen)) return;
+  if (secilen !== ELLE_ARALIK) return kManevralari().includes(secilen) ? secilen : null;
+  const bas = alanOku("tcr-bas", "Başlangıç");
+  if (bas === null) return null;
+  const bit = alanOku("tcr-bit", "Bitiş");
+  if (bit === null) return null;
+  if (bas < 0 || bit <= bas) { hataGoster("Bitiş, başlangıçtan büyük olmalı.", "tcr-bit"); return null; }
+  return `${yaziya(bas)}-${yaziya(bit)}`;
+}
+
+function tcrHesapla() {
+  const secilen = tcrSeciliAralik();
+  if (!secilen) return;
+  const kListesi = kManevralari(), elle = $("tcr-secim").value === ELLE_ARALIK;
   const [bas, bit] = secilen.split("-");
   const uzunluk = r2(sayiya(bit) - sayiya(bas));
   const degerler = [];
@@ -557,10 +583,20 @@ function tcrHesapla() {
   }
   if (degerler.some((d) => d < 0)) return hataGoster("TCR, SCR ve RQD değerleri negatif olamaz.");
   const yuzdeler = degerler.map((cm) => pyRound((cm / 100) / uzunluk * 100));
+  veri.tcr_sonuclari = veri.tcr_sonuclari.filter((s) => s[0] !== secilen);  // aynı aralığın eski sonucu yenisiyle değişir
   veri.tcr_sonuclari.push([secilen, ...yuzdeler]);
+  tcrSonuclariniSirala();
   kaydet();
   durumYaz(`${secilen}: TCR %${yuzdeler[0]}, SCR %${yuzdeler[1]}, RQD %${yuzdeler[2]}`);
   for (const k of ["tcr-tcr", "tcr-scr", "tcr-rqd"]) $(k).value = "";
+  if (elle) {
+    // sıradaki elle aralık bu aralığın bittiği yerden başlar
+    $("tcr-bas").value = bit;
+    $("tcr-bit").value = "";
+    tcrCiz(ELLE_ARALIK);
+    $("tcr-bit").focus();
+    return;
+  }
   tcrCiz(kListesi[kListesi.indexOf(secilen) + 1] ?? "");
   $("tcr-tcr").focus();
 }
@@ -569,7 +605,9 @@ function tcrSonuSil() {
   const silinen = veri.tcr_sonuclari.pop();
   if (!silinen) return;
   kaydet();
-  tcrCiz(silinen[0]);
+  if (kManevralari().includes(silinen[0])) return tcrCiz(silinen[0]);
+  [$("tcr-bas").value, $("tcr-bit").value] = silinen[0].split("-");
+  tcrCiz(ELLE_ARALIK);
 }
 
 // ---------- Çizim ----------
@@ -651,8 +689,11 @@ function tcrCiz(secilecek) {
   const kListesi = kManevralari();
   if (secilecek === undefined) secilecek = $("tcr-secim").value;
   secenekleriDoldur($("tcr-secim"), kListesi, secilecek);
+  $("tcr-secim").appendChild(new Option("Elle aralık gir…", ELLE_ARALIK));
+  if (secilecek === ELLE_ARALIK) $("tcr-secim").value = ELLE_ARALIK;
+  tcrElleGoster();
   satirlariCiz($("tablo-tcr"), ["Derinlik", "TCR%", "SCR%", "RQD%"],
-    veri.tcr_sonuclari.map(([aralik, t, s, r]) => ({ hucreler: [aralik, `${t}%`, `${s}%`, `${r}%`] })),
+    veri.tcr_sonuclari.map(([aralik, t, s, r]) => ({ hucreler: [kListesi.includes(aralik) ? aralik : `${aralik} (elle)`, `${t}%`, `${s}%`, `${r}%`] })),
     "Henüz sonuç yok");
 }
 
@@ -3856,8 +3897,7 @@ async function karotKaydet() {
   const yuzdeler = [t.tcr, t.scr, t.rqd].map((cm) => karotYuzde(cm, aralik));
   veri.tcr_sonuclari = veri.tcr_sonuclari.filter((s) => s[0] !== secilen);
   veri.tcr_sonuclari.push([secilen, ...yuzdeler]);
-  const sira = (s) => (liste.includes(s[0]) ? liste.indexOf(s[0]) : liste.length);
-  veri.tcr_sonuclari.sort((a, b) => sira(a) - sira(b));
+  tcrSonuclariniSirala();
   kaydet();
   tcrCiz();
   karot.kayitMesaji = `Kaydedildi: ${secilen} → TCR %${yuzdeler[0]}, SCR %${yuzdeler[1]}, RQD %${yuzdeler[2]}`;
@@ -4036,6 +4076,9 @@ function baglantilariKur() {
   $("foto-geri").onclick = () => (fotoKlasoru ? klasorListesineDon() : katmaniKapat("katman-fotolar"));
   $("numune-baslangic").addEventListener("keydown", (olay) => { if (olay.key === "Enter") $("numune-bitis").focus(); });
   $("numune-bitis").addEventListener("keydown", (olay) => { if (olay.key === "Enter") numuneKarotEkle(); });
+  $("tcr-secim").addEventListener("change", () => tcrElleGoster(true));
+  $("tcr-bas").addEventListener("keydown", (olay) => { if (olay.key === "Enter") $("tcr-bit").focus(); });
+  $("tcr-bit").addEventListener("keydown", (olay) => { if (olay.key === "Enter") $("tcr-tcr").focus(); });
   ["tcr-tcr", "tcr-scr", "tcr-rqd"].forEach((k, i, hepsi) => $(k).addEventListener("keydown", (olay) => {
     if (olay.key !== "Enter") return;
     i < 2 ? $(hepsi[i + 1]).focus() : tcrHesapla();
@@ -4069,7 +4112,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v51";
+const SURUM = "v52";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
