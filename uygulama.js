@@ -261,6 +261,7 @@ function manevraAraliginiKaydet() {
     }
   });
   const tcr = tcrSonuclariniTasi(veri.tcr_sonuclari, aralikTasima);
+  veri.nd_metinleri = ndMetinleriniTasi(veri.nd_metinleri, veri.manevralar, sonuc.yeni);
   veri.manevralar = sonuc.yeni;
   veri.tcr_sonuclari = tcr.yeniSonuclar;
   veri.ud_listesi = veri.ud_listesi.map(([bas, bit, ad]) => [...(tasima[`${bas}|${bit}`] || [bas, bit]), ad]);
@@ -333,6 +334,7 @@ function sonManevrayiSil() {
     delete veri.spt_degerleri[numuneTipi];
     ekBilgi = " (SPT değerleri de silindi)";
   }
+  veri.nd_metinleri = ndMetinleriniTasi(veri.nd_metinleri, veri.manevralar, veri.manevralar);  // silinen sınırın ND değeri gider
   oneri = { baslangic: bas, bitis: bit };
   kaydet();
   durumYaz(`Silindi: ${bas}-${bit} m → ${numuneTipi}${ekBilgi}`);
@@ -398,6 +400,20 @@ function ndEskiKayittan(v) {
       if (deger !== sinir) sonuc[sinir] = deger;
       else delete sonuc[sinir];
     }
+  }
+  return sonuc;
+}
+
+// Manevra sınırları değişince ND değerleri sınırlarıyla birlikte kayar; artık hiçbir manevraya ait olmayan sınırınki
+// silinir (yoksa aynı derinlikte sonradan eklenen manevraya yapışır).
+function ndMetinleriniTasi(metinler, eskiManevralar, yeniManevralar) {
+  const harita = {};
+  eskiManevralar.forEach((eski, i) => { harita[eski[0]] = yeniManevralar[i][0]; harita[eski[1]] = yeniManevralar[i][1]; });
+  const sinirlar = new Set(yeniManevralar.flatMap((m) => [m[0], m[1]]));
+  const sonuc = {};
+  for (const [sinir, metin] of Object.entries(metinler || {})) {
+    const yeniSinir = harita[sinir] ?? sinir;
+    if (sinirlar.has(yeniSinir) && metin !== yeniSinir) sonuc[yeniSinir] = metin;
   }
   return sonuc;
 }
@@ -4039,7 +4055,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v48";
+const SURUM = "v49";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
