@@ -107,6 +107,7 @@ function kuyuAc(kimlik) {
   veri.ud_listesi = udListesiniDuzenle(veri.ud_listesi);
   oneriyiHesapla();
   depoYaz(DEPO_AKTIF, aktifKimlik);
+  tcrGirisiniTemizle();
   hepsiniCiz();
   kaydetIsaretiniCiz();
   aktarilmamislariSay();
@@ -117,8 +118,15 @@ function yeniKuyu() {
   veri = bosVeri();
   oneri = { baslangic: "0,00", bitis: "1,50" };
   kaydet();
+  tcrGirisiniTemizle();
   hepsiniCiz();
   aktarilmamislariSay();
+}
+
+// kuyu değişince Kaya Özellikleri girişi boşalır: önceki kuyunun elle aralığı ve değerleri yeni kuyuya taşınmasın
+function tcrGirisiniTemizle() {
+  $("tcr-secim").value = "";
+  for (const k of ["tcr-bas", "tcr-bit", "tcr-tcr", "tcr-scr", "tcr-rqd"]) $(k).value = "";
 }
 
 // ---------- Manevra kuralları (program.py ile aynı) ----------
@@ -1325,6 +1333,7 @@ async function dosyadanAc(dosya) {
     veri.birimler = (okunan.birimler || []).map((b) => [0, 1, 2].map((i) => String(b[i] ?? "")));
     aktifKimlik = yeniKimlik();
     kaydet();
+    tcrGirisiniTemizle();
     hepsiniCiz();
     katmaniKapat("katman-kuyular");
     durumYaz("Açıldı: " + dosya.name);
@@ -4115,7 +4124,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v53";
+const SURUM = "v54";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
