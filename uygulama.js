@@ -127,9 +127,13 @@ function kayittakiTip(numuneTipi) {
   return "K";
 }
 
+// tam 1,50 ya da 1,00 m'lik karot manevrası düzenli manevradır (ör. 20,00-21,00 -> sıradaki 21,00-22,00)
+const duzenliManevraBoyu = (numuneTipi, uzunluk) =>
+  (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) ? null : [1.5, 1].includes(uzunluk) ? uzunluk : null;
+
 function yeniDurumuBul(oncekiDurum, numuneTipi, uzunluk) {
   if (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) return "spt_modu";
-  if (uzunluk === 1.5) return "normal";
+  if (duzenliManevraBoyu(numuneTipi, uzunluk)) return "normal";  // 1,50 ya da 1,00 m'lik karot: SPT düzeni biter
   return oncekiDurum;
 }
 
@@ -144,11 +148,13 @@ function sonDerinlik() {
   return son ? sayiya(son[1]) : 0;
 }
 
-function sonrakiOneri(derinlik, numuneTipi, durum) {
+function sonrakiOneri(derinlik, numuneTipi, durum, uzunluk = null) {
   let bitis;
   if (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) {
     bitis = r2(Math.ceil(derinlik / 1.5) * 1.5);
     if (bitis <= derinlik) bitis = r2(bitis + 1.5);
+  } else if (duzenliManevraBoyu(numuneTipi, uzunluk)) {
+    bitis = r2(derinlik + uzunluk);  // 1,50 ya da 1,00 m'lik karottan sonra aynı boyda manevra
   } else if (durum === "spt_modu") {
     bitis = r2(derinlik + 0.45);
   } else {
@@ -280,7 +286,7 @@ function manevraAraliginiKaydet() {
 
 function oneriyiHesapla() {
   const son = veri.manevralar[veri.manevralar.length - 1];
-  oneri = son ? sonrakiOneri(sayiya(son[1]), son[2], durumuHesapla(veri.manevralar)) : { baslangic: "0,00", bitis: "1,50" };
+  oneri = son ? sonrakiOneri(sayiya(son[1]), son[2], durumuHesapla(veri.manevralar), r2(sayiya(son[1]) - sayiya(son[0]))) : { baslangic: "0,00", bitis: "1,50" };
 }
 
 function manevrayiIsle(baslangic, bitis, zorunluTip = null) {
@@ -291,7 +297,7 @@ function manevrayiIsle(baslangic, bitis, zorunluTip = null) {
   if (tip === "SPT") numuneTipi = `SPT-${veri.manevralar.filter((m) => m[2].startsWith("SPT")).length + 1}`;
   if (tip === "UD") numuneTipi = `UD-${veri.manevralar.filter((m) => m[2].startsWith("UD")).length + 1}`;
   veri.manevralar.push([yaziya(baslangic), yaziya(bitis), numuneTipi]);
-  oneri = sonrakiOneri(bitis, numuneTipi, durumuHesapla(veri.manevralar));
+  oneri = sonrakiOneri(bitis, numuneTipi, durumuHesapla(veri.manevralar), uzunluk);
   return numuneTipi;
 }
 
@@ -593,9 +599,7 @@ function manevraCiz() {
   satirlariCiz($("tablo-manevra"), ["Başlangıç", "Bitiş", "Numune"],
     veri.manevralar.map(([bas, bit, tip]) => ({ hucreler: [bas, bit, tip], sinif: kayittakiTip(tip).toLowerCase() })),
     "Henüz manevra yok").forEach((satir, i) => satir.addEventListener("click", () => manevraDuzenleAc(i)));
-  const tablo = $("tablo-manevra");
-  tablo.lastElementChild?.scrollIntoView?.({ block: "nearest" });
-  derinlikCiz();
+  derinlikCiz();  // liste son satıra kaydırılmaz: manevra eklenince sayfa yerinde kalır
 }
 
 function secenekleriDoldur(secim, degerler, secilecek) {
@@ -4055,7 +4059,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v49";
+const SURUM = "v50";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
