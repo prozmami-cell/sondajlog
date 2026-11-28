@@ -1565,6 +1565,17 @@ function makineAktarildi() {
   makineCiz();
 }
 
+// iPhone'da paylaşım penceresinden "Dosyalara Kaydet" ile kaydedilince bile Safari çoğu zaman "iptal" (AbortError)
+// döndürür; gerçekten kaydedilip kaydedilmediğini bilemeyiz, kullanıcıya sorulur.
+async function paylasimKaydedildiMi(hata, ne) {
+  if (hata?.name !== "AbortError") {
+    durumYaz("Paylaşılamadı: " + (hata?.message || hata));
+    return false;
+  }
+  return await sor("Bilgisayara Gönder", `${ne} OneDrive › Logvera klasörüne kaydettiniz mi?`,
+    [["Evet, kaydettim", true, true], ["Hayır", false]]);
+}
+
 async function makineBilgisayaraGonder() {
   const v = makineVerisi();
   if (!v.kayitlar.length && !Object.keys(v.silinenler).length) return hataGoster("Gönderilecek makine metrajı kaydı yok.");
@@ -1572,11 +1583,11 @@ async function makineBilgisayaraGonder() {
   if (!(navigator.canShare && navigator.canShare({ files: [dosya] }))) return hataGoster("Bu telefonda dosya paylaşılamıyor.");
   try {
     await navigator.share({ files: [dosya], title: dosya.name });
-    makineAktarildi();
-    durumYaz("Makine metrajı gönderildi (OneDrive › Logvera klasörüne kaydedin)");
   } catch (hata) {
-    if (hata.name !== "AbortError") durumYaz("Paylaşılamadı: " + hata.message);
+    if (!(await paylasimKaydedildiMi(hata, "Makine metrajını"))) return;
   }
+  makineAktarildi();
+  durumYaz("Makine metrajı gönderildi (OneDrive › Logvera klasörüne kaydedin)");
 }
 
 function makineYaz(degisiklik) {
@@ -2485,12 +2496,11 @@ async function klasoruBilgisayaraGonder(kimlik) {
   if (!(navigator.canShare && navigator.canShare({ files: dosyalar }))) return hataGoster("Bu telefonda dosya paylaşılamıyor.");
   try {
     await navigator.share({ files: dosyalar, title: `${ad}.zip` });
-    await fotolariAktarildiYap(gidecek);
-    durumYaz(`${hamAd}: ${gidecek.length} fotoğraf gönderildi (OneDrive › Logvera)`);
   } catch (hata) {
-    if (hata.name !== "AbortError") durumYaz("Paylaşılamadı: " + hata.message);
-    return;
+    if (!(await paylasimKaydedildiMi(hata, `"${hamAd}" fotoğraflarını`))) return;
   }
+  await fotolariAktarildiYap(gidecek);
+  durumYaz(`${hamAd}: ${gidecek.length} fotoğraf gönderildi (OneDrive › Logvera)`);
   if (fotoKlasoru === kimlik) await fotolariCiz();
   else if (!$("katman-fotolar").hidden) await klasorListesiniCiz();
 }
@@ -4059,7 +4069,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v50";
+const SURUM = "v51";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
