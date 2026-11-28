@@ -103,7 +103,7 @@
   <!-- ND: NUMUNE DERİNLİĞİ -->
   <section class="sekme" id="sekme-derinlik" hidden>
     <div class="liste-baslik">
-      <span>Numune Derinliği <span class="ipucu">manevra sınırı ve karşısında gerçek derinlik; aralığı düzeltilmiş SPT'ler mavi. Düzenlemek için satıra dokunun.</span></span>
+      <span>Numune Derinliği <span class="ipucu">manevra sınırı ve karşısına yazılan derinlik; elle değiştirilen satırlar mavi. Düzenlemek için satıra dokunun (SPT / UD'den ayrıdır).</span></span>
     </div>
     <div class="kopya-satiri">
       <span>Kopyala:</span>
@@ -503,6 +503,20 @@
 </div>
 
 <!-- SORU -->
+<div class="soru-zemin" id="nd-duzen" hidden>
+  <div class="soru-kutu">
+    <div class="soru-baslik" id="nd-baslik">Numune Derinliği</div>
+    <div class="soru-metin">Karşısına yazılacak değer (Metin). Yalnızca Numune Derinliği'ni değiştirir; SPT / UD ve Manevralar değişmez.</div>
+    <label>Metin (m)<input id="nd-metin" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label>
+    <div class="aralik-hata" id="nd-hata" hidden></div>
+    <div class="soru-dugmeler">
+      <button class="ana" id="nd-kaydet">Kaydet</button>
+      <button id="nd-sifirla">Derinliğe Dön</button>
+      <button id="nd-vazgec">Vazgeç</button>
+    </div>
+  </div>
+</div>
+
 <div class="soru-zemin" id="aralik-duzen" hidden>
   <div class="soru-kutu">
     <div class="soru-baslik" id="aralik-baslik">Aralığı Düzenle</div>
@@ -515,7 +529,6 @@
     <div class="aralik-hata" id="aralik-hata" hidden></div>
     <div class="soru-dugmeler">
       <button class="ana" id="aralik-kaydet">Kaydet</button>
-      <button id="aralik-sifirla" hidden>Manevra Aralığına Dön</button>
       <button id="aralik-vazgec">Vazgeç</button>
     </div>
   </div>

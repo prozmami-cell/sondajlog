@@ -40,7 +40,7 @@ function tarihiBicimle(yazi) {
 }
 
 function bosVeri() {
-  return { kuyu_bilgileri: { proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [] } };
+  return { kuyu_bilgileri: { proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [] } };
 }
 
 function depoOku(anahtar, varsayilan) {
@@ -99,6 +99,7 @@ function kuyuAc(kimlik) {
   veri.kuyu_bilgileri = kuyuBilgileriniDuzenle(veri.kuyu_bilgileri);
   veri.spt_degerleri = veri.spt_degerleri || {};
   veri.spt_araliklari = veri.spt_araliklari || {};
+  if (!veri.nd_metinleri || typeof veri.nd_metinleri !== "object") veri.nd_metinleri = ndEskiKayittan(veri);
   veri.tcr_sonuclari = veri.tcr_sonuclari || [];
   veri.birimler = veri.birimler || [];
   veri.numune_listesi = numuneListesiniDuzenle(veri.numune_listesi);
@@ -208,41 +209,11 @@ function tcrSonuclariniTasi(sonuclar, aralikTasima) {
   return { yeniSonuclar, notlar, silinen };
 }
 
-let duzenlenenSira = -1, duzenlenenSpt = null;
-
-function sptDuzenleAc(tip) {
-  const manevra = veri.manevralar.find((m) => m[2] === tip);
-  if (!manevra) return;
-  duzenlenenSira = -1;
-  duzenlenenSpt = tip;
-  const [bas, bit] = veri.spt_araliklari[tip] || manevra;
-  $("aralik-baslik").textContent = `SPT Aralığı — ${tip}`;
-  $("aralik-bilgi").textContent = `Manevra ${manevra[0]}-${manevra[1]} m (değişmez). SPT 45 cm ilerlemediyse gerçek aralığı yazın; Numune Derinliği'nde manevra ucunun karşısına bu yazılır.`;
-  $("aralik-bas").value = bas;
-  $("aralik-bit").value = bit;
-  $("aralik-bitisik-satir").hidden = true;
-  $("aralik-sifirla").hidden = !veri.spt_araliklari[tip];
-  $("aralik-hata").hidden = true;
-  ["aralik-bas", "aralik-bit"].forEach((k) => $(k).classList.remove("hatali"));
-  $("aralik-duzen").hidden = false;
-}
-
-function sptDuzenleKaydet(sifirla = false) {
-  const hata = sptAraligiUygula(duzenlenenSpt, sifirla ? null : $("aralik-bas").value, sifirla ? null : $("aralik-bit").value);
-  if (hata) {
-    $("aralik-hata").textContent = hata[0];
-    $("aralik-hata").hidden = false;
-    $(hata[1] === "bit" ? "aralik-bit" : "aralik-bas").classList.add("hatali");
-    return;
-  }
-  manevraDuzenleKapat();
-}
+let duzenlenenSira = -1;
 
 function manevraDuzenleAc(sira) {
   const [bas, bit, tip] = veri.manevralar[sira];
   duzenlenenSira = sira;
-  duzenlenenSpt = null;
-  $("aralik-sifirla").hidden = true;
   $("aralik-baslik").textContent = `Aralığı Düzenle — ${tip}`;
   $("aralik-bilgi").textContent = `Şimdiki aralık ${bas}-${bit} m. Numune tipi ve adı değişmez; SPT değerleri bu numuneye bağlı kalır.`;
   $("aralik-bas").value = bas;
@@ -262,7 +233,6 @@ function manevraDuzenleAc(sira) {
 function manevraDuzenleKapat() {
   $("aralik-duzen").hidden = true;
   duzenlenenSira = -1;
-  duzenlenenSpt = null;
 }
 
 function manevraAraliginiKaydet() {
@@ -408,43 +378,76 @@ function sptListesi() {
 // Numune Derinliği (LogPlot Depth / Text): manevra sınırları ve karşılarına yazılacak gerçek derinlik.
 // Aralığı düzeltilmiş SPT'de manevra ucunun karşısına SPT'nin gerçek ucu gelir (24,45 -> 24,14).
 // {sınır: [karşılığı, onu veren SPT]}; bitişik iki SPT'nin ortak sınırında sonraki SPT'nin düzeltmesi geçerlidir
-function numuneDerinligiKarsiliklari() {
-  const karsilik = {};
-  for (const [bas, bit, tip] of veri.manevralar) {
-    const aralik = veri.spt_araliklari[tip];
-    if (aralik) { karsilik[bas] = [aralik[0], tip]; karsilik[bit] = [aralik[1], tip]; }
-  }
-  return karsilik;
-}
-
+// Numune Derinliği'nin kendi değerleri (veri.nd_metinleri: {manevra sınırı: karşısına yazılan}); SPT / UD'den tamamen
+// ayrıdır: SPT aralık düzeltmeleri buraya yansımaz, burada yapılan düzenleme de SPT / UD'yi ve Manevralar'ı değiştirmez.
 function numuneDerinligiSatirlari() {
-  const karsilik = Object.fromEntries(Object.entries(numuneDerinligiKarsiliklari()).map(([s, [d]]) => [s, d]));
   const sinirlar = [];
   for (const [bas, bit] of veri.manevralar) {
     for (const derinlik of [bas, bit]) if (sinirlar[sinirlar.length - 1] !== derinlik) sinirlar.push(derinlik);
   }
-  return sinirlar.map((derinlik) => [derinlik, karsilik[derinlik] ?? derinlik]);
+  return sinirlar.map((derinlik) => [derinlik, (veri.nd_metinleri || {})[derinlik] ?? derinlik]);
+}
+
+// Eski kayıtlarda (nd_metinleri yok) ND, SPT aralıklarından türetiliyordu: o an görünen değerler bir kez kopyalanır
+function ndEskiKayittan(v) {
+  const sonuc = {};
+  for (const [bas, bit, tip] of v.manevralar || []) {
+    const aralik = (v.spt_araliklari || {})[tip];
+    if (!aralik) continue;
+    for (const [sinir, deger] of [[bas, aralik[0]], [bit, aralik[1]]]) {
+      if (deger !== sinir) sonuc[sinir] = deger;
+      else delete sonuc[sinir];
+    }
+  }
+  return sonuc;
+}
+
+let duzenlenenDerinlik = null;
+
+function ndDuzenleKapat() {
+  $("nd-duzen").hidden = true;
+  duzenlenenDerinlik = null;
+}
+
+function ndKaydet(sifirla = false) {
+  const derinlik = duzenlenenDerinlik;
+  if (derinlik === null) return ndDuzenleKapat();
+  veri.nd_metinleri = veri.nd_metinleri || {};
+  if (sifirla) delete veri.nd_metinleri[derinlik];
+  else {
+    const sayi = sayiya($("nd-metin").value);
+    if (sayi === null || sayi < 0) {
+      $("nd-hata").textContent = "Metni sayı olarak yazın (ör. 24,14).";
+      $("nd-hata").hidden = false;
+      $("nd-metin").classList.add("hatali");
+      return;
+    }
+    const metin = yaziya(r2(sayi));
+    if (metin === derinlik) delete veri.nd_metinleri[derinlik];
+    else veri.nd_metinleri[derinlik] = metin;
+  }
+  kaydet();
+  ndDuzenleKapat();
+  derinlikCiz();
+  durumYaz(`Numune Derinliği: ${derinlik} → ${veri.nd_metinleri[derinlik] ?? derinlik} (SPT / UD değişmez)`);
 }
 
 function derinlikCiz() {
   const satirlar = numuneDerinligiSatirlari();
   satirlariCiz($("tablo-derinlik"), ["Derinlik", "Metin"],
-    satirlar.map(([d, m]) => ({ hucreler: [d, m], sinif: d !== m ? "spt duzeltilmis" : "" })),
+    satirlar.map(([d, m]) => ({ hucreler: [d, m], sinif: d !== m ? "spt duzeltilmis" : "" })),  // elle değiştirilen mavi
     "Henüz manevra yok").forEach((satir, i) => satir.addEventListener("click", () => derinlikDuzenle(satirlar[i][0])));
 }
 
-// Bu sınırı düzenlemek: SPT'nin bir ucuysa SPT'nin gerçek aralığı (Metin; manevra değişmez), değilse o sınırda biten
-// manevranın aralığı (Derinlik; Manevralar sekmesindeki düzenlemeyle aynı).
+// satıra dokununca yalnızca o satırın Metin'i düzenlenir
 function derinlikDuzenle(derinlik) {
-  const kaynak = numuneDerinligiKarsiliklari()[derinlik];  // gösterilen değeri veren SPT
-  if (kaynak) return sptDuzenleAc(kaynak[1]);
-  for (const uc of [1, 0]) {
-    const spt = veri.manevralar.find((m) => m[2].startsWith("SPT") && m[uc] === derinlik);
-    if (spt) return sptDuzenleAc(spt[2]);
-  }
-  const sira = veri.manevralar.findIndex((m) => m[1] === derinlik);
-  if (sira >= 0) return manevraDuzenleAc(sira);
-  if (veri.manevralar[0]?.[0] === derinlik) manevraDuzenleAc(0);
+  duzenlenenDerinlik = derinlik;
+  $("nd-baslik").textContent = `Numune Derinliği — ${derinlik} m`;
+  $("nd-metin").value = (veri.nd_metinleri || {})[derinlik] ?? derinlik;
+  $("nd-metin").classList.remove("hatali");
+  $("nd-hata").hidden = true;
+  $("nd-sifirla").hidden = !(veri.nd_metinleri || {})[derinlik];
+  $("nd-duzen").hidden = false;
 }
 
 // SPT'nin gerçek aralığını yazar (yazilar null ise manevra aralığına döner). Hata varsa [mesaj, hatalı alan], yoksa null.
@@ -1249,6 +1252,12 @@ async function dosyadanAc(dosya) {
     for (const [tip, a] of Object.entries(okunan.spt_araliklari || {})) {
       if (Array.isArray(a) && a.length === 2) veri.spt_araliklari[tip] = a.map(String);
     }
+    if (okunan.nd_metinleri && typeof okunan.nd_metinleri === "object") {
+      for (const [sinir, metin] of Object.entries(okunan.nd_metinleri)) {
+        const sayi = sayiya(String(metin));
+        if (sayi !== null) veri.nd_metinleri[String(sinir)] = yaziya(r2(sayi));
+      }
+    } else veri.nd_metinleri = ndEskiKayittan(veri);  // eski dosya: görünen ND değerleri korunur
     veri.birimler = (okunan.birimler || []).map((b) => [0, 1, 2].map((i) => String(b[i] ?? "")));
     aktifKimlik = yeniKimlik();
     kaydet();
@@ -3950,8 +3959,12 @@ function baglantilariKur() {
   $("spt-secim").onchange = sptKutulariniDoldur;
   $("dugme-spt-kaydet").onclick = sptKaydet;
   $("dugme-spt-sil").onclick = sptSil;
-  $("aralik-kaydet").onclick = () => (duzenlenenSpt ? sptDuzenleKaydet() : manevraAraliginiKaydet());
-  $("aralik-sifirla").onclick = () => sptDuzenleKaydet(true);
+  $("aralik-kaydet").onclick = manevraAraliginiKaydet;
+  $("nd-kaydet").onclick = () => ndKaydet();
+  $("nd-sifirla").onclick = () => ndKaydet(true);
+  $("nd-vazgec").onclick = ndDuzenleKapat;
+  $("nd-duzen").onclick = (olay) => { if (olay.target === $("nd-duzen")) ndDuzenleKapat(); };
+  $("nd-metin").addEventListener("keydown", (olay) => { if (olay.key === "Enter") ndKaydet(); });
   makineBagla();
   $("dugme-kuyu-fotolari").onclick = () => fotolariAc();
   $("dugme-foto-zip").onclick = fotoZipPaylas;
@@ -4026,7 +4039,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v47";
+const SURUM = "v48";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
