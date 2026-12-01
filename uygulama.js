@@ -40,7 +40,7 @@ function tarihiBicimle(yazi) {
 }
 
 function bosVeri() {
-  return { kuyu_bilgileri: { proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [] } };
+  return { kuyu_bilgileri: { proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [], cikarilanlar: [] } };
 }
 
 function depoOku(anahtar, varsayilan) {
@@ -852,11 +852,17 @@ function numuneListesiniDuzenle(liste) {
   sonuc.not = String(sonuc.not || "");  // listenin altına yazılan not (ör. "Uygun Numune Bulunamadı")
   sonuc.karotlar = (Array.isArray(sonuc.karotlar) ? sonuc.karotlar : [])
     .filter((k) => Array.isArray(k) && k.length >= 2).map((k) => [String(k[0]), String(k[1])]);
+  // numune listesinden kaldırılan SPT / UD'ler: "ad|başlangıç-bitiş" (manevra, SPT değeri ve UD listesi değişmez)
+  sonuc.cikarilanlar = (Array.isArray(sonuc.cikarilanlar) ? sonuc.cikarilanlar : []).map(String);
   return sonuc;
 }
 
-// derinliğe göre sıralı [başlangıç, bitiş, ad, karot sırası (karot değilse -1), kaynak]
-function numuneSatirlari() {
+const numuneAnahtari = (bas, bit, ad) => `${ad}|${bas}-${bit}`;
+const numuneCikarildiMi = ([bas, bit, ad, karot]) => karot < 0 && (veri.numune_listesi.cikarilanlar || []).includes(numuneAnahtari(bas, bit, ad));
+
+// derinliğe göre sıralı [başlangıç, bitiş, ad, karot sırası (karot değilse -1), kaynak]; kaldırılan SPT / UD'ler
+// listede olmaz (cikarilanlarDa değilse). Aralık sonradan değişirse numune geri döner: görünür kalır, sessizce kaybolmaz.
+function numuneSatirlari(cikarilanlarDa = false) {
   const satirlar = [
     // SPT-N'si R (refü) olan SPT'ler numune listesine girmez
     ...sptListesi().filter((m) => (veri.spt_degerleri[m[2]] || [])[3] !== "R").map(([bas, bit, tip]) => [bas, bit, tip, -1, "manevralardan"]),
@@ -864,7 +870,7 @@ function numuneSatirlari() {
     ...veri.ud_listesi.map(([bas, bit, ad]) => [bas, bit, ad, -1, "elle (UD)"]),
   ];
   veri.numune_listesi.karotlar.forEach(([bas, bit], i) => satirlar.push([bas, bit, "K", i, "elle"]));
-  return satirlar.sort(derinlikSirasi);
+  return (cikarilanlarDa ? satirlar : satirlar.filter((s) => !numuneCikarildiMi(s))).sort(derinlikSirasi);
 }
 
 function numuneBasligi() {
@@ -899,16 +905,39 @@ function numuneCiz(alanlariDa = true) {
   for (const [bas, bit, ad, karot, kaynak] of satirlar) {
     const satir = yeni("numune-satir", "");
     satir.appendChild(Object.assign(document.createElement("span"), { textContent: `${bas}-${bit} - ${ad}` }));
-    if (karot < 0) {
-      satir.appendChild(Object.assign(document.createElement("span"), { className: "numune-kaynak", textContent: kaynak }));
-      continue;
-    }
+    const sag = satir.appendChild(Object.assign(document.createElement("span"), { className: "numune-sag" }));
+    if (karot < 0) sag.appendChild(Object.assign(document.createElement("span"), { className: "numune-kaynak", textContent: kaynak }));
     const sil = Object.assign(document.createElement("button"), { className: "numune-sil", textContent: "×" });
-    sil.setAttribute("aria-label", `${bas}-${bit} karot numunesini sil`);
-    sil.onclick = () => numuneKarotSil(karot);
-    satir.appendChild(sil);
+    sil.setAttribute("aria-label", `${bas}-${bit} - ${ad} numunesini listeden kaldır`);
+    sil.onclick = () => (karot < 0 ? numuneKaldir(bas, bit, ad) : numuneKarotSil(karot));
+    sag.appendChild(sil);
   }
   if (numuneNotu()) yeni("numune-satir numune-not", numuneNotu());
+  const kaldirilan = numuneSatirlari(true).filter(numuneCikarildiMi).length;
+  if (kaldirilan) {
+    const geri = Object.assign(document.createElement("button"), { className: "kucuk numune-geri", textContent: `Kaldırılan ${kaldirilan} numuneyi geri getir` });
+    geri.onclick = numuneGeriGetir;
+    kap.appendChild(geri);
+  }
+}
+
+// SPT / UD numune listesinden kaldırılır; manevra, SPT değeri ve UD listesi değişmez
+async function numuneKaldir(bas, bit, ad) {
+  const cevap = await sor("Numuneyi kaldır", `${bas}-${bit} - ${ad} numune listesinden kaldırılsın mı?\n\nManevralar, SPT değerleri ve UD listesi değişmez; "geri getir" ile geri alınır.`,
+    [["Kaldır", true, true], ["Vazgeç", false]]);
+  if (!cevap) return;
+  veri.numune_listesi.cikarilanlar = [...(veri.numune_listesi.cikarilanlar || []), numuneAnahtari(bas, bit, ad)];
+  kaydet();
+  numuneCiz(false);
+  durumYaz(`Numune listesinden kaldırıldı: ${bas}-${bit} - ${ad}`);
+}
+
+function numuneGeriGetir() {
+  const geri = numuneSatirlari(true).filter(numuneCikarildiMi);
+  veri.numune_listesi.cikarilanlar = [];
+  kaydet();
+  numuneCiz(false);
+  durumYaz("Numune listesine geri geldi: " + geri.map(([bas, bit, ad]) => `${bas}-${bit} - ${ad}`).join(", "));
 }
 
 function numuneKarotEkle() {
@@ -4124,7 +4153,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v54";
+const SURUM = "v55";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.

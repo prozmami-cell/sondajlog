@@ -177,6 +177,8 @@ button.metin.kalin { font-weight: 700; }
 .numune-tarih { font-size: 16px; margin-bottom: 14px; white-space: pre-wrap; }
 .numune-satir { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 17px; border-top: 1px solid var(--cizgi); }
 .numune-kaynak { font-size: 12px; color: var(--soluk); }
+.numune-sag { display: flex; align-items: center; gap: 4px; }
+button.numune-geri { margin-top: 12px; }
 button.numune-sil { min-height: 32px; width: 32px; padding: 0; font-size: 20px; line-height: 1; color: var(--hata); background: none; }
 #tablo-manevra .satir { grid-template-columns: 1fr 1fr 1fr; text-align: center; }
 #tablo-spt .satir { grid-template-columns: 1.6fr 1fr .7fr .7fr .7fr .7fr; text-align: center; font-size: 15px; }
