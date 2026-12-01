@@ -280,6 +280,7 @@ function manevraAraliginiKaydet() {
   veri.manevralar = sonuc.yeni;
   veri.tcr_sonuclari = tcr.yeniSonuclar;
   veri.ud_listesi = veri.ud_listesi.map(([bas, bit, ad]) => [...(tasima[`${bas}|${bit}`] || [bas, bit]), ad]);
+  numuneCikarilanlariTemizle();
   oneriyiHesapla();
   kaydet();
   manevraDuzenleKapat();
@@ -350,6 +351,7 @@ function sonManevrayiSil() {
     ekBilgi = " (SPT değerleri de silindi)";
   }
   veri.nd_metinleri = ndMetinleriniTasi(veri.nd_metinleri, veri.manevralar, veri.manevralar);  // silinen sınırın ND değeri gider
+  numuneCikarilanlariTemizle();  // silinen numunenin kaldırma kaydı, aynı yere yeniden eklenecek numuneyi gizlemesin
   oneri = { baslangic: bas, bitis: bit };
   kaydet();
   durumYaz(`Silindi: ${bas}-${bit} m → ${numuneTipi}${ekBilgi}`);
@@ -495,6 +497,7 @@ function sptAraligiUygula(secilen, basYazi, bitYazi) {
     if (yeni[0] === manevra[0] && yeni[1] === manevra[1]) delete veri.spt_araliklari[secilen];
     else veri.spt_araliklari[secilen] = yeni;
   }
+  numuneCikarilanlariTemizle();
   kaydet();
   const [bas, bit] = veri.spt_araliklari[secilen] || manevra;
   durumYaz(`${secilen} aralığı: ${bas}-${bit} m (manevra ${manevra[0]}-${manevra[1]} m kalır)`);
@@ -811,6 +814,7 @@ function udKutulariniOku(haric = -1) {
 }
 
 function udDegisti(mesaj) {
+  numuneCikarilanlariTemizle();
   kaydet();
   udKutulariniTemizle();
   numuneCiz(false);
@@ -858,6 +862,15 @@ function numuneListesiniDuzenle(liste) {
 }
 
 const numuneAnahtari = (bas, bit, ad) => `${ad}|${bas}-${bit}`;
+
+// Artık hiçbir SPT / UD'ye karşılık gelmeyen kaldırma kayıtları silinir; yoksa sonradan aynı ad ve aralıkla eklenen
+// yeni numuneyi de gizler. Yalnız değişiklik anlarında çağrılır (kaydet()'ten önce).
+function numuneCikarilanlariTemizle() {
+  const liste = veri.numune_listesi;
+  if (!liste?.cikarilanlar?.length) return;
+  const mevcut = new Set([...sptListesi(), ...manevraUdleri(), ...veri.ud_listesi].map(([bas, bit, ad]) => numuneAnahtari(bas, bit, ad)));
+  liste.cikarilanlar = liste.cikarilanlar.filter((anahtar) => mevcut.has(anahtar));
+}
 const numuneCikarildiMi = ([bas, bit, ad, karot]) => karot < 0 && (veri.numune_listesi.cikarilanlar || []).includes(numuneAnahtari(bas, bit, ad));
 
 // derinliğe göre sıralı [başlangıç, bitiş, ad, karot sırası (karot değilse -1), kaynak]; kaldırılan SPT / UD'ler
@@ -4153,7 +4166,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v55";
+const SURUM = "v56";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
