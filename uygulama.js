@@ -98,7 +98,7 @@ function kuyuAc(kimlik) {
   aktifKimlik = kimlik;
   veri = JSON.parse(JSON.stringify(kuyular[kimlik].veri));
   veri.kuyu_bilgileri = kuyuBilgileriniDuzenle(veri.kuyu_bilgileri);
-  veri.spt_degerleri = veri.spt_degerleri || {};
+  veri.spt_degerleri = sptDegerleriniDuzenle(veri.spt_degerleri);
   veri.spt_araliklari = veri.spt_araliklari || {};
   if (!veri.nd_metinleri || typeof veri.nd_metinleri !== "object") veri.nd_metinleri = ndEskiKayittan(veri);
   veri.tcr_sonuclari = veri.tcr_sonuclari || [];
@@ -359,9 +359,29 @@ function sonManevrayiSil() {
 }
 
 // ---------- SPT ----------
+const REFU_SONRASI = "-";  // refüden sonra darbe olmayan aralıklara yazılır (ör. 50/10, -, -)
+
+// refüden sonraki boş darbe aralıkları "-" olur (eski kayıtlarda boş kalmıştı)
+function refuSonrasiniIsaretle(darbeler) {
+  let refuOldu = false;
+  return darbeler.map((darbe) => {
+    const sonuc = refuOldu && ["", REFU_SONRASI].includes(String(darbe).trim()) ? REFU_SONRASI : darbe;
+    refuOldu = refuOldu || String(darbe).includes("/");
+    return sonuc;
+  });
+}
+
+function sptDegerleriniDuzenle(degerler) {
+  const sonuc = {};
+  for (const [tip, d] of Object.entries(degerler || {})) {
+    if (Array.isArray(d)) sonuc[tip] = [...refuSonrasiniIsaretle(d.slice(0, 3).map(String)), String(d[3] ?? "")];
+  }
+  return sonuc;
+}
+
 function darbeCoz(yazi) {
   yazi = String(yazi).trim().replace(/\s/g, "").replace(/[.,]/g, "/");
-  if (yazi === "") return ["bos", null];
+  if (yazi === "" || yazi === REFU_SONRASI) return ["bos", null];
   if (/^\d+$/.test(yazi)) return ["sayi", parseInt(yazi, 10)];
   const parcalar = yazi.split("/");
   if (parcalar.length === 2 && /^\d+$/.test(parcalar[0]) && /^\d+$/.test(parcalar[1]) && parseInt(parcalar[1], 10) > 0) {
@@ -379,8 +399,8 @@ function darbeleriDogrula(yazilar) {
     if (tur === "hatali") return { hataliSira: sira, hata: `${araliklar[sira]} için darbe sayısı (ör. 12) ya da refü değeri (ör. 50/5) giriniz.` };
     if (refuOldu && tur !== "bos") return { hataliSira: sira, hata: `Refüden sonra ${araliklar[sira]} aralığına değer girilemez.` };
     if (!refuOldu && tur === "bos") return { hataliSira: sira, hata: `${araliklar[sira]} aralığının darbe sayısını giriniz.` };
+    darbeler.push(deger === null ? (refuOldu ? REFU_SONRASI : "") : String(deger));
     if (tur === "refu") refuOldu = true;
-    darbeler.push(deger === null ? "" : String(deger));
   }
   const sptN = refuOldu ? "R" : String(parseInt(darbeler[1], 10) + parseInt(darbeler[2], 10));
   return { degerler: [darbeler[0], darbeler[1], darbeler[2], sptN] };
@@ -1361,7 +1381,7 @@ async function dosyadanAc(dosya) {
     veri = yeni;
     for (const m of okunan.manevralar) manevrayiIsle(sayiya(m[0]), sayiya(m[1]), m.length > 2 ? kayittakiTip(m[2]) : null);
     veri.tcr_sonuclari = (okunan.tcr_sonuclari || []).map((s) => [String(s[0]), Number(s[1]), Number(s[2]), Number(s[3])]);
-    for (const [tip, d] of Object.entries(okunan.spt_degerleri || {})) veri.spt_degerleri[tip] = d.map(String);
+    Object.assign(veri.spt_degerleri, sptDegerleriniDuzenle(okunan.spt_degerleri));
     // masaüstünde düzeltilen SPT aralıkları (ör. refü 21,00-21,03); telefon henüz göstermiyor ama kaydederken korur
     for (const [tip, a] of Object.entries(okunan.spt_araliklari || {})) {
       if (Array.isArray(a) && a.length === 2) veri.spt_araliklari[tip] = a.map(String);
@@ -4166,7 +4186,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v56";
+const SURUM = "v57";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
