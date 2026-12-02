@@ -23,11 +23,25 @@ function pyRound(sayi) {
 }
 
 // ---------- Kayıt ----------
-const KUYU_ALANLARI = ["proje", "klasor", "kuyu", "baslama_tarihi", "bitis_tarihi"];
+const KUYU_ALANLARI = ["proje", "klasor", "kuyu", "makine", "durum", "baslama_tarihi", "bitis_tarihi"];
+
+// yerel saatle "2026-12-02T14:05:00" (masaüstüyle aynı biçim)
+function simdiYerel() {
+  const z = new Date(), iki = (n) => String(n).padStart(2, "0");
+  return `${z.getFullYear()}-${iki(z.getMonth() + 1)}-${iki(z.getDate())}T${iki(z.getHours())}:${iki(z.getMinutes())}:${iki(z.getSeconds())}`;
+}
+
+// her manevranın girildiği an (manevralar ile aynı sırada; bilinmiyorsa null). Bilgisayardaki Ana Sayfa günlük metrajı için.
+function zamanlariHizala() {
+  const n = veri.manevralar.length;
+  const zamanlar = Array.isArray(veri.manevra_zamanlari) ? veri.manevra_zamanlari.slice(0, n).map((z) => (typeof z === "string" && z ? z : null)) : [];
+  while (zamanlar.length < n) zamanlar.push(null);
+  veri.manevra_zamanlari = zamanlar;
+}
 
 // eski kayıtlardaki tek "tarih" alanı başlama tarihine taşınır
 function kuyuBilgileriniDuzenle(bilgiler) {
-  const sonuc = Object.assign({ proje: "", klasor: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, bilgiler || {});
+  const sonuc = Object.assign({ proje: "", klasor: "", kuyu: "", makine: "", durum: "", baslama_tarihi: "", bitis_tarihi: "" }, bilgiler || {});
   if (sonuc.tarih && !sonuc.baslama_tarihi) sonuc.baslama_tarihi = sonuc.tarih;
   delete sonuc.tarih;
   return sonuc;
@@ -40,7 +54,7 @@ function tarihiBicimle(yazi) {
 }
 
 function bosVeri() {
-  return { kuyu_bilgileri: { proje: "", klasor: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [], cikarilanlar: [] } };
+  return { kuyu_bilgileri: { proje: "", klasor: "", kuyu: "", makine: "", durum: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], manevra_zamanlari: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [], cikarilanlar: [] } };
 }
 
 function depoOku(anahtar, varsayilan) {
@@ -72,6 +86,8 @@ function yeniKimlik() {
 }
 
 function kaydet() {
+  zamanlariHizala();
+  veri.kayit_zamani = simdiYerel();  // bilgisayardaki Ana Sayfa "Son Kaydedilen Kuyular"
   // disaAktarim: Kaydet düğmesiyle OneDrive'a en son gönderildiği an; değişiklik ondan sonraysa düğmede nokta çıkar
   kuyular[aktifKimlik] = { ...kuyular[aktifKimlik], veri, guncelleme: Date.now() };
   depoYaz(DEPO_KUYULAR, kuyular);
@@ -108,6 +124,7 @@ function kuyuAc(kimlik) {
   veri.birimler = veri.birimler || [];
   veri.numune_listesi = numuneListesiniDuzenle(veri.numune_listesi);
   veri.ud_listesi = udListesiniDuzenle(veri.ud_listesi);
+  zamanlariHizala();
   oneriyiHesapla();
   depoYaz(DEPO_AKTIF, aktifKimlik);
   tcrGirisiniTemizle();
@@ -330,7 +347,10 @@ async function manevraEkle() {
     if (cevap === null) return;
     if (cevap === "SPT") zorunluTip = "SPT";
   }
+  const oncekiSayi = veri.manevralar.length;
   const numuneTipi = manevrayiIsle(baslangic, bitis, zorunluTip);
+  zamanlariHizala();
+  if (veri.manevralar.length > oncekiSayi) veri.manevra_zamanlari[veri.manevralar.length - 1] = simdiYerel();  // elle girilen manevranın anı
   kaydet();
   durumYaz(`Eklendi: ${yaziya(baslangic)}-${yaziya(bitis)} m → ${numuneTipi}`);
   hepsiniCiz();
@@ -1384,6 +1404,8 @@ async function dosyadanAc(dosya) {
     veri = yeni;
     for (const m of okunan.manevralar) manevrayiIsle(sayiya(m[0]), sayiya(m[1]), m.length > 2 ? kayittakiTip(m[2]) : null);
     veri.tcr_sonuclari = (okunan.tcr_sonuclari || []).map((s) => [String(s[0]), Number(s[1]), Number(s[2]), Number(s[3])]);
+    veri.manevra_zamanlari = Array.isArray(okunan.manevra_zamanlari) ? okunan.manevra_zamanlari : [];
+    zamanlariHizala();
     Object.assign(veri.spt_degerleri, sptDegerleriniDuzenle(okunan.spt_degerleri));
     // masaüstünde düzeltilen SPT aralıkları (ör. refü 21,00-21,03); telefon henüz göstermiyor ama kaydederken korur
     for (const [tip, a] of Object.entries(okunan.spt_araliklari || {})) {
@@ -4432,7 +4454,7 @@ function baglantilariKur() {
   }
 
   for (const anahtar of KUYU_ALANLARI) {
-    $("kuyu-" + anahtar).addEventListener("input", (olay) => {
+    $("kuyu-" + anahtar).addEventListener(anahtar === "durum" ? "change" : "input", (olay) => {
       if (anahtar.endsWith("_tarihi")) olay.target.value = tarihiBicimle(olay.target.value);
       veri.kuyu_bilgileri[anahtar] = olay.target.value;
       kaydet();
@@ -4531,7 +4553,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v58";
+const SURUM = "v59";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
