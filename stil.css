@@ -327,6 +327,13 @@ main { position: relative; overflow-x: clip; }
 .kuyu small { color: var(--soluk); }
 .kuyu .gonderilmedi { color: #B45309; }
 #foto-klasorler .kuyu > div { cursor: pointer; }
+#kuyu-listesi .kuyu > div { cursor: pointer; }
+.kuyu.kap { border-left: 4px solid var(--vurgu); }
+.kuyu.kap b::before { content: "▸ "; color: var(--vurgu); }
+.kuyu > .dugmeler-sag { flex: 0 0 auto; display: flex; gap: 4px; }
+#kuyular-geri { white-space: nowrap; }
+#kuyular-baslik { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.soru-alan { display: block; margin: 12px 0 0; color: var(--yazi); font-size: 14px; white-space: normal; }
 
 .goruntuleyici { position: relative; height: 30vh; min-height: 170px; background: #222; flex: none; }
 #goruntu { width: 100%; height: 100%; display: block; touch-action: none; }

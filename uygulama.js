@@ -23,11 +23,11 @@ function pyRound(sayi) {
 }
 
 // ---------- Kayıt ----------
-const KUYU_ALANLARI = ["proje", "kuyu", "baslama_tarihi", "bitis_tarihi"];
+const KUYU_ALANLARI = ["proje", "klasor", "kuyu", "baslama_tarihi", "bitis_tarihi"];
 
 // eski kayıtlardaki tek "tarih" alanı başlama tarihine taşınır
 function kuyuBilgileriniDuzenle(bilgiler) {
-  const sonuc = Object.assign({ proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, bilgiler || {});
+  const sonuc = Object.assign({ proje: "", klasor: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, bilgiler || {});
   if (sonuc.tarih && !sonuc.baslama_tarihi) sonuc.baslama_tarihi = sonuc.tarih;
   delete sonuc.tarih;
   return sonuc;
@@ -40,7 +40,7 @@ function tarihiBicimle(yazi) {
 }
 
 function bosVeri() {
-  return { kuyu_bilgileri: { proje: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [], cikarilanlar: [] } };
+  return { kuyu_bilgileri: { proje: "", klasor: "", kuyu: "", baslama_tarihi: "", bitis_tarihi: "" }, manevralar: [], tcr_sonuclari: [], spt_degerleri: {}, spt_araliklari: {}, nd_metinleri: {}, birimler: [], ud_listesi: [], numune_listesi: { yass: "", karotlar: [], cikarilanlar: [] } };
 }
 
 function depoOku(anahtar, varsayilan) {
@@ -80,15 +80,18 @@ function kaydet() {
   kaydetIsaretiniCiz();
 }
 
-function kaydetIsaretiniCiz() {
-  const kayit = kuyular[aktifKimlik];
-  // kaydedilecek bir şey var mı: manevra, birim, karot, UD, TCR sonucu (elle aralıkla manevrasız da olabilir)
-  // ya da numune listesindeki YASS / not (yalnız not yazılmış olabilir)
-  const v = kayit?.veri;
-  const icerikVar = !!v && ((v.manevralar || []).length + (v.birimler || []).length + (v.numune_listesi?.karotlar || []).length
+// kaydedilecek bir şey var mı: manevra, birim, karot, UD, TCR sonucu (elle aralıkla manevrasız da olabilir)
+// ya da numune listesindeki YASS / not (yalnız not yazılmış olabilir)
+function kuyuIcerigiVar(v) {
+  return !!v && ((v.manevralar || []).length + (v.birimler || []).length + (v.numune_listesi?.karotlar || []).length
     + (v.ud_listesi || []).length + (v.tcr_sonuclari || []).length > 0 || !!String(v.numune_listesi?.not || "").trim() || !!String(v.numune_listesi?.yass || "").trim());
-  const bekleyen = icerikVar && !(kayit.disaAktarim >= kayit.guncelleme);
-  $("kaydet-isareti").hidden = !bekleyen;
+}
+
+// kuyu, Kaydet ile bilgisayara en son gönderildiğinden sonra değişti mi
+const kayitBekliyor = (kayit) => !!kayit && kuyuIcerigiVar(kayit.veri) && !(kayit.disaAktarim >= kayit.guncelleme);
+
+function kaydetIsaretiniCiz() {
+  $("kaydet-isareti").hidden = !kayitBekliyor(kuyular[aktifKimlik]);
   // fotoğraf ve makine metrajı kendi düğmeleriyle gider: bekleyen varsa ☰ menüde ve sayfalarında yazar
   $("menu-fotolar-not").textContent = aktarilmamisFoto ? `${aktarilmamisFoto} gönderilmedi` : "";
   $("menu-makine-not").textContent = makineBekliyor() ? "gönderilmedi" : "";
@@ -1406,21 +1409,203 @@ async function dosyadanAc(dosya) {
 }
 
 // ---------- Kuyular ----------
+// ---------- Kuyular: proje › klasör › kuyu ----------
+// Proje ve klasör kuyunun kendi bilgileridir (kuyu_bilgileri.proje / .klasor; bilgisayarla aynı); liste bunlardan kurulur.
+// Henüz kuyusu olmayan proje / klasörler ayrıca saklanır. Bilgisayar, gelen kuyuyu OneDrive › Logvera › Proje › Klasör'e koyar.
+const DEPO_PROJELER = "sondajlog.projeler";  // {proje: [klasör, ...]}
+let projeKayitlari = depoOku(DEPO_PROJELER, {});
+let kuyuYeri = { proje: null, klasor: "" };   // proje null: projeler listesi; "": projesiz kuyular
+const AYRILMIS_ADLAR = ["kuyu fotoğrafları", "kuyu metrajları"];
+
+const adTemizle = (ad) => String(ad ?? "").trim().replace(/\s+/g, " ");
+const kuyuProjesi = (v) => adTemizle(v?.kuyu_bilgileri?.proje);
+const kuyuKlasoru = (v) => (kuyuProjesi(v) ? adTemizle(v?.kuyu_bilgileri?.klasor) : "");  // klasör projesiz olmaz
+const dogalSira = (a, b) => a.localeCompare(b, "tr", { numeric: true, sensitivity: "base" });
+const kucukAd = (ad) => ad.toLocaleLowerCase("tr-TR");
+const ayniAd = (liste, ad, haric = null) => liste.find((x) => x !== haric && kucukAd(x) === kucukAd(ad));
+
+// {proje: {klasör: [[kimlik, kayıt], ...]}}; "" proje = projesiz, "" klasör = doğrudan projenin içinde
+function kuyuAgaci() {
+  const agac = {};
+  for (const [proje, klasorler] of Object.entries(projeKayitlari)) {
+    const dal = (agac[proje] ??= { "": [] });
+    for (const klasor of klasorler) dal[klasor] ??= [];
+  }
+  for (const [kimlik, kayit] of Object.entries(kuyular)) {
+    const dal = (agac[kuyuProjesi(kayit.veri)] ??= { "": [] });
+    (dal[kuyuKlasoru(kayit.veri)] ??= []).push([kimlik, kayit]);
+  }
+  return agac;
+}
+
+const projeAdlari = () => Object.keys(kuyuAgaci()).filter(Boolean).sort(dogalSira);
+const klasorAdlari = (proje) => Object.keys(kuyuAgaci()[proje] || {}).filter(Boolean).sort(dogalSira);
+
+function kapKaydet(proje, klasor = "") {
+  if (!proje) return;
+  const liste = (projeKayitlari[proje] ??= []);
+  if (klasor && !liste.includes(klasor)) liste.push(klasor);
+  depoYaz(DEPO_PROJELER, projeKayitlari);
+}
+
+function adHatasi(ad, ne) {
+  if (!ad) return `${ne} adı boş olamaz.`;
+  if (!dosyaAdinaUygun(ad).replace(/^[ .]+|[ .]+$/g, "")) return `${ne} adında harf ya da rakam olmalı.`;
+  if (AYRILMIS_ADLAR.includes(kucukAd(ad))) return `"${ad}" Logvera'nın kendi klasörü; başka bir ad seçin.`;
+  return null;
+}
+
+// Başlık, metin ve yazı kutuları olan soru; Tamam'da kutulardaki (boşlukları düzeltilmiş) yazılar, Vazgeç'te null.
+// alanlar: [{ etiket, deger, ipucu, oneriler }]
+function formSor(baslik, metin, alanlar, onay = "Tamam") {
+  return new Promise((coz) => {
+    $("soru-baslik").textContent = baslik;
+    const govde = $("soru-metin");
+    govde.textContent = metin;
+    const kutular = alanlar.map((alan, i) => {
+      const etiket = Object.assign(document.createElement("label"), { className: "soru-alan", textContent: alan.etiket });
+      const kutu = Object.assign(document.createElement("input"), { value: alan.deger || "", autocomplete: "off", placeholder: alan.ipucu || "" });
+      if (alan.oneriler?.length) {
+        const liste = Object.assign(document.createElement("datalist"), { id: `soru-oneri-${i}` });
+        for (const oneri of alan.oneriler) liste.appendChild(new Option(oneri, oneri));
+        etiket.appendChild(liste);
+        kutu.setAttribute("list", liste.id);
+      }
+      etiket.appendChild(kutu);
+      govde.appendChild(etiket);
+      return kutu;
+    });
+    const kap = $("soru-dugmeler");
+    kap.textContent = "";
+    const bitir = (deger) => {
+      $("soru").hidden = true;
+      $("soru").onclick = null;
+      coz(deger);
+    };
+    const tamam = Object.assign(document.createElement("button"), { className: "ana", textContent: onay });
+    tamam.onclick = (olay) => { olay.stopPropagation(); bitir(kutular.map((k) => adTemizle(k.value))); };
+    const vazgec = Object.assign(document.createElement("button"), { textContent: "Vazgeç" });
+    vazgec.onclick = (olay) => { olay.stopPropagation(); bitir(null); };
+    kap.append(tamam, vazgec);
+    kutular.forEach((kutu, i) => kutu.addEventListener("keydown", (olay) => {
+      if (olay.key !== "Enter") return;
+      olay.preventDefault();
+      i < kutular.length - 1 ? kutular[i + 1].focus() : tamam.click();
+    }));
+    $("soru").onclick = (olay) => { if (olay.target === $("soru")) bitir(null); };
+    $("soru").hidden = false;
+    kutular[0]?.focus();
+  });
+}
+
+const tamamSor = (baslik, metin) => sor(baslik, metin, [["Tamam", true, true]]);
+
+// kuyunun projesi / klasörü değişir (açık kuyuysa ekrandaki de); kuyu "gönderilmedi" olur: bilgisayar yeni yerine koysun
+function kuyuKonumunuDegistir(kimlik, proje, klasor) {
+  if (kimlik === aktifKimlik) {
+    Object.assign(veri.kuyu_bilgileri, { proje, klasor });
+    kaydet();
+    kuyuBilgileriniCiz();
+    return;
+  }
+  const kayit = kuyular[kimlik];
+  if (!kayit) return;
+  kayit.veri.kuyu_bilgileri = { ...kayit.veri.kuyu_bilgileri, proje, klasor };
+  kayit.guncelleme = Date.now();
+}
+
+function kuyulariYaz() {
+  depoYaz(DEPO_KUYULAR, kuyular);
+  kaydetIsaretiniCiz();
+}
+
+function listeBasligi(kap, metin, dugmeMetni, islem) {
+  const baslik = Object.assign(document.createElement("div"), { className: "liste-baslik" });
+  baslik.appendChild(Object.assign(document.createElement("span"), { textContent: metin }));
+  if (dugmeMetni) {
+    const dugme = Object.assign(document.createElement("button"), { className: "kucuk", textContent: dugmeMetni });
+    dugme.onclick = islem;
+    const sag = document.createElement("span");
+    sag.appendChild(dugme);
+    baslik.appendChild(sag);
+  }
+  kap.appendChild(baslik);
+}
+
+function kapKarti(kap, ad, ozet, ac, dugmeler) {
+  const kart = Object.assign(document.createElement("div"), { className: "kuyu kap" });
+  const bilgi = document.createElement("div");
+  bilgi.append(Object.assign(document.createElement("b"), { textContent: ad }), Object.assign(document.createElement("small"), { textContent: ozet }));
+  bilgi.onclick = ac;
+  kart.appendChild(bilgi);
+  const sag = Object.assign(document.createElement("div"), { className: "dugmeler-sag" });
+  for (const [metin, islem] of dugmeler) {
+    const dugme = Object.assign(document.createElement("button"), { className: "kucuk", textContent: metin });
+    dugme.onclick = islem;
+    sag.appendChild(dugme);
+  }
+  kart.appendChild(sag);
+  kap.appendChild(kart);
+}
+
+function kapOzeti(dal) {
+  const kuyuListesi = Object.values(dal).flat();
+  const klasorSayisi = Object.keys(dal).filter(Boolean).length;
+  const bekleyen = kuyuListesi.filter(([, kayit]) => kayitBekliyor(kayit)).length;
+  return [`${kuyuListesi.length} kuyu`, klasorSayisi ? `${klasorSayisi} klasör` : "", bekleyen ? `${bekleyen} gönderilmedi` : ""].filter(Boolean).join(" · ");
+}
+
 function kuyulariCiz() {
+  const agac = kuyuAgaci();
+  if (kuyuYeri.proje !== null && !(kuyuYeri.proje in agac)) kuyuYeri = { proje: null, klasor: "" };
+  if (kuyuYeri.proje !== null && kuyuYeri.klasor && !(kuyuYeri.klasor in agac[kuyuYeri.proje])) kuyuYeri.klasor = "";
+  const { proje, klasor } = kuyuYeri;
+  const kokte = proje === null;
+  $("kuyular-menu").hidden = !kokte;
+  $("kuyular-geri").textContent = kokte ? "Kapat" : `‹ ${klasor ? proje : "Projeler"}`;
+  $("kuyular-baslik").textContent = kokte ? "Kuyular" : klasor || proje || "Projesiz kuyular";
   const kap = $("kuyu-listesi");
   kap.textContent = "";
-  const sirali = Object.entries(kuyular).sort((a, b) => b[1].guncelleme - a[1].guncelleme);
-  for (const [kimlik, { veri: v, guncelleme }] of sirali) {
+  if (kokte) {
+    listeBasligi(kap, "Projeler", "+ Proje", projeEkle);
+    const projeler = Object.keys(agac).filter(Boolean).sort(dogalSira);
+    for (const ad of projeler) {
+      const bos = !Object.values(agac[ad]).flat().length;
+      kapKarti(kap, ad, kapOzeti(agac[ad]), () => projeyeGit(ad, ""),
+        [["Ad", () => projeAdDegistir(ad)], ...(bos ? [["Sil", () => projeSil(ad)]] : [])]);
+    }
+    if (agac[""] && Object.values(agac[""]).flat().length) kapKarti(kap, "Projesiz kuyular", kapOzeti(agac[""]), () => projeyeGit("", ""), []);
+    if (!projeler.length) kap.appendChild(Object.assign(document.createElement("p"), { className: "aciklama", textContent: "Henüz proje yok. \"+ Proje\" ile ekleyin; kuyuları projenin içinde açın." }));
+    return;
+  }
+  const dal = agac[proje];
+  if (proje && !klasor) {
+    listeBasligi(kap, "Klasörler", "+ Klasör", klasorEkle);
+    const klasorler = Object.keys(dal).filter(Boolean).sort(dogalSira);
+    for (const ad of klasorler) {
+      kapKarti(kap, ad, kapOzeti({ "": dal[ad] }), () => projeyeGit(proje, ad),
+        [["Ad", () => klasorAdDegistir(proje, ad)], ["Taşı", () => klasorTasi(proje, ad)], ...(dal[ad].length ? [] : [["Sil", () => klasorSil(proje, ad)]])]);
+    }
+    if (!klasorler.length) kap.appendChild(Object.assign(document.createElement("p"), { className: "aciklama", textContent: "Bölgelere göre ayırmak için klasör açın (ör. V16, K18)." }));
+  }
+  listeBasligi(kap, "Kuyular", "+ Kuyu", buradaYeniKuyu);
+  const liste = (klasor ? dal[klasor] : dal[""]) || [];
+  if (!liste.length) kap.appendChild(Object.assign(document.createElement("p"), { className: "aciklama", textContent: "Burada kuyu yok." }));
+  const sirali = [...liste].sort((a, b) => dogalSira(a[1].veri.kuyu_bilgileri?.kuyu || "", b[1].veri.kuyu_bilgileri?.kuyu || ""));
+  for (const [kimlik, kayit] of sirali) {
+    const { veri: v, guncelleme } = kayit;
     const son = v.manevralar[v.manevralar.length - 1];
     const kart = document.createElement("div");
     kart.className = "kuyu" + (kimlik === aktifKimlik ? " aktif" : "");
     const bilgi = document.createElement("div");
     bilgi.appendChild(Object.assign(document.createElement("b"), { textContent: v.kuyu_bilgileri?.kuyu || "Adsız kuyu" }));
     const tarih = new Date(guncelleme).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
-    bilgi.appendChild(Object.assign(document.createElement("small"), {
-      textContent: `${v.kuyu_bilgileri?.proje ? v.kuyu_bilgileri.proje + " · " : ""}${son ? son[1] + " m" : "boş"} · ${tarih}`,
-    }));
+    const alt = Object.assign(document.createElement("small"), { textContent: `${son ? son[1] + " m" : "boş"} · ${tarih}` });
+    if (kayitBekliyor(kayit)) alt.appendChild(Object.assign(document.createElement("span"), { className: "gonderilmedi", textContent: " · gönderilmedi" }));
+    bilgi.appendChild(alt);
     bilgi.onclick = () => { kuyuAc(kimlik); katmaniKapat("katman-kuyular"); };
+    const tasi = Object.assign(document.createElement("button"), { className: "kucuk", textContent: "Taşı" });
+    tasi.onclick = () => kuyuTasi(kimlik);
     const sil = Object.assign(document.createElement("button"), { className: "kucuk", textContent: "Sil" });
     sil.onclick = async () => {
       const cevap = await sor("Kuyuyu sil", `"${v.kuyu_bilgileri?.kuyu || "Adsız kuyu"}" telefondan silinsin mi? Bu geri alınamaz.`,
@@ -1435,9 +1620,168 @@ function kuyulariCiz() {
       }
       kuyulariCiz();
     };
-    kart.append(bilgi, sil);
+    const sag = Object.assign(document.createElement("div"), { className: "dugmeler-sag" });
+    sag.append(tasi, sil);
+    kart.append(bilgi, sag);
     kap.appendChild(kart);
   }
+}
+
+function projeyeGit(proje, klasor) {
+  kuyuYeri = { proje, klasor };
+  kuyulariCiz();
+  $("katman-kuyular").querySelector(".katman-govde").scrollTop = 0;
+}
+
+function kuyularGeri() {
+  if (kuyuYeri.proje === null) return katmaniKapat("katman-kuyular");
+  kuyuYeri.klasor ? (kuyuYeri.klasor = "") : (kuyuYeri = { proje: null, klasor: "" });
+  kuyulariCiz();
+}
+
+// bulunulan projede / klasörde yeni kuyu
+function buradaYeniKuyu() {
+  const proje = kuyuYeri.proje || "", klasor = proje ? kuyuYeri.klasor : "";
+  yeniKuyu();
+  if (proje) {
+    Object.assign(veri.kuyu_bilgileri, { proje, klasor });
+    kaydet();
+    kuyuBilgileriniCiz();
+  }
+  katmaniKapat("katman-kuyular");
+  sekmeSec("manevra");
+  $("kuyu-karti").open = true;
+  $("kuyu-kuyu").focus();
+  durumYaz(proje ? `Yeni kuyu: ${proje}${klasor ? " › " + klasor : ""}` : "Yeni kuyu açıldı");
+}
+
+async function projeEkle() {
+  const cevap = await formSor("Yeni Proje", "", [{ etiket: "Proje adı", ipucu: "ör. Antalya-Alanya Otoyol Projesi" }], "Oluştur");
+  if (!cevap) return;
+  const [ad] = cevap, hata = adHatasi(ad, "Proje");
+  if (hata) return tamamSor("Yeni Proje", hata);
+  const var_ = ayniAd(projeAdlari(), ad);
+  if (!var_) kapKaydet(ad);
+  projeyeGit(var_ || ad, "");
+}
+
+async function klasorEkle() {
+  const proje = kuyuYeri.proje;
+  if (!proje) return;
+  const cevap = await formSor("Yeni Klasör", `"${proje}" içinde`, [{ etiket: "Klasör adı", ipucu: "ör. V16, K18" }], "Oluştur");
+  if (!cevap) return;
+  const [ad] = cevap, hata = adHatasi(ad, "Klasör");
+  if (hata) return tamamSor("Yeni Klasör", hata);
+  const var_ = ayniAd(klasorAdlari(proje), ad);
+  if (!var_) kapKaydet(proje, ad);
+  projeyeGit(proje, var_ || ad);
+}
+
+// proje ve klasör sorulur; yazılan ad büyük / küçük harf farkıyla varsa o kullanılır (aynı proje ikiye bölünmesin)
+async function hedefSor(baslik, metin, proje, klasor, klasorZorunlu = false) {
+  const tumKlasorler = [...new Set(projeAdlari().flatMap(klasorAdlari))].sort(dogalSira);
+  const cevap = await formSor(baslik, metin, [
+    { etiket: "Proje", deger: proje, oneriler: projeAdlari() },
+    { etiket: "Klasör", deger: klasor, ipucu: klasorZorunlu ? "" : "boşsa doğrudan projenin içine", oneriler: tumKlasorler },
+  ], "Taşı");
+  if (!cevap) return null;
+  let [yeniProje, yeniKlasor] = cevap;
+  if (yeniKlasor && !yeniProje) return tamamSor(baslik, "Klasör için bir proje yazın."), null;
+  if (klasorZorunlu && !yeniKlasor) return tamamSor(baslik, "Klasörün adı boş olamaz."), null;
+  for (const [ad, ne] of [[yeniProje, "Proje"], [yeniKlasor, "Klasör"]]) {
+    const hata = ad ? adHatasi(ad, ne) : null;
+    if (hata) return tamamSor(baslik, hata), null;
+  }
+  yeniProje = ayniAd(projeAdlari(), yeniProje) || yeniProje;
+  yeniKlasor = ayniAd(klasorAdlari(yeniProje), yeniKlasor) || yeniKlasor;
+  return [yeniProje, yeniKlasor];
+}
+
+async function kuyuTasi(kimlik) {
+  const v = kimlik === aktifKimlik ? veri : kuyular[kimlik]?.veri;
+  if (!v) return;
+  const ad = v.kuyu_bilgileri?.kuyu || "Adsız kuyu";
+  const hedef = await hedefSor("Kuyuyu Taşı", `"${ad}" nereye taşınsın? Olmayan bir proje ya da klasör yazarsanız oluşturulur.`,
+    kuyuProjesi(v), kuyuKlasoru(v));
+  if (!hedef) return;
+  const [proje, klasor] = hedef;
+  kapKaydet(proje, klasor);
+  kuyuKonumunuDegistir(kimlik, proje, klasor);
+  kuyulariYaz();
+  kuyulariCiz();
+  durumYaz(`${ad} → ${proje || "Projesiz"}${klasor ? " › " + klasor : ""} (bilgisayara Kaydet ile gider)`);
+}
+
+// projedeki / klasördeki kuyuların yeri topluca değişir
+function kuyulariTopluTasi(sec, proje, klasorFn) {
+  for (const [kimlik, kayit] of Object.entries(kuyular)) {
+    const v = kimlik === aktifKimlik ? veri : kayit.veri;
+    if (sec(v)) kuyuKonumunuDegistir(kimlik, proje, klasorFn(v));
+  }
+  kuyulariYaz();
+}
+
+async function projeAdDegistir(eski) {
+  const cevap = await formSor("Projenin Adı", "Var olan bir projenin adını yazarsanız ikisi birleşir.", [{ etiket: "Proje adı", deger: eski }], "Kaydet");
+  if (!cevap || cevap[0] === eski) return;
+  const [ad] = cevap, hata = adHatasi(ad, "Proje");
+  if (hata) return tamamSor("Projenin Adı", hata);
+  const hedef = ayniAd(projeAdlari(), ad, eski);
+  if (hedef && !(await sor("Projeleri Birleştir", `"${eski}" projesi "${hedef}" ile birleşsin mi?`, [["Birleştir", true, true], ["Vazgeç", false]]))) return;
+  const yeni = hedef || ad;
+  projeKayitlari[yeni] = [...new Set([...(projeKayitlari[yeni] || []), ...(projeKayitlari[eski] || []), ...klasorAdlari(eski)])];
+  delete projeKayitlari[eski];
+  depoYaz(DEPO_PROJELER, projeKayitlari);
+  kuyulariTopluTasi((v) => kuyuProjesi(v) === eski, yeni, (v) => kuyuKlasoru(v));
+  if (kuyuYeri.proje === eski) kuyuYeri.proje = yeni;
+  kuyulariCiz();
+  durumYaz(`Proje: "${eski}" → "${yeni}" (değişen kuyular bilgisayara Kaydet ile gider)`);
+}
+
+function klasoruProjedenCikar(proje, klasor) {
+  if (projeKayitlari[proje]) projeKayitlari[proje] = projeKayitlari[proje].filter((k) => k !== klasor);
+  depoYaz(DEPO_PROJELER, projeKayitlari);
+}
+
+async function klasorAdDegistir(proje, eski) {
+  const cevap = await formSor("Klasörün Adı", "Var olan bir klasörün adını yazarsanız ikisi birleşir.", [{ etiket: "Klasör adı", deger: eski }], "Kaydet");
+  if (!cevap || cevap[0] === eski) return;
+  const [ad] = cevap, hata = adHatasi(ad, "Klasör");
+  if (hata) return tamamSor("Klasörün Adı", hata);
+  const hedef = ayniAd(klasorAdlari(proje), ad, eski);
+  if (hedef && !(await sor("Klasörleri Birleştir", `"${eski}" klasörü "${hedef}" ile birleşsin mi?`, [["Birleştir", true, true], ["Vazgeç", false]]))) return;
+  const yeni = hedef || ad;
+  klasoruProjedenCikar(proje, eski);
+  kapKaydet(proje, yeni);
+  kuyulariTopluTasi((v) => kuyuProjesi(v) === proje && kuyuKlasoru(v) === eski, proje, () => yeni);
+  if (kuyuYeri.proje === proje && kuyuYeri.klasor === eski) kuyuYeri.klasor = yeni;
+  kuyulariCiz();
+  durumYaz(`Klasör: "${eski}" → "${yeni}"`);
+}
+
+async function klasorTasi(proje, klasor) {
+  const hedef = await hedefSor("Klasörü Taşı", `"${klasor}" klasörü ve içindeki kuyular hangi projeye taşınsın?`, proje, klasor, true);
+  if (!hedef) return;
+  const [yeniProje, yeniKlasor] = hedef;
+  if (yeniProje === proje && yeniKlasor === klasor) return;
+  klasoruProjedenCikar(proje, klasor);
+  kapKaydet(yeniProje, yeniKlasor);
+  kuyulariTopluTasi((v) => kuyuProjesi(v) === proje && kuyuKlasoru(v) === klasor, yeniProje, () => yeniKlasor);
+  kuyulariCiz();
+  durumYaz(`"${klasor}" → ${yeniProje} › ${yeniKlasor}`);
+}
+
+async function projeSil(proje) {
+  if (!(await sor("Projeyi sil", `"${proje}" projesi silinsin mi? İçinde kuyu yok.`, [["Sil", true, true], ["Vazgeç", false]]))) return;
+  delete projeKayitlari[proje];
+  depoYaz(DEPO_PROJELER, projeKayitlari);
+  kuyulariCiz();
+}
+
+async function klasorSil(proje, klasor) {
+  if (!(await sor("Klasörü sil", `"${klasor}" klasörü silinsin mi? İçinde kuyu yok.`, [["Sil", true, true], ["Vazgeç", false]]))) return;
+  klasoruProjedenCikar(proje, klasor);
+  kuyulariCiz();
 }
 
 function katmaniAc(kimlik) {
@@ -4158,8 +4502,9 @@ function baglantilariKur() {
     i < 2 ? $(hepsi[i + 1]).focus() : tcrHesapla();
   }));
 
-  $("dugme-kuyular").onclick = () => { kuyulariCiz(); katmaniAc("katman-kuyular"); };
-  $("dugme-yeni-kuyu").onclick = () => { yeniKuyu(); katmaniKapat("katman-kuyular"); sekmeSec("manevra"); durumYaz("Yeni kuyu açıldı"); };
+  $("dugme-kuyular").onclick = () => { kuyuYeri = { proje: null, klasor: "" }; kuyulariCiz(); katmaniAc("katman-kuyular"); };
+  $("dugme-yeni-kuyu").onclick = buradaYeniKuyu;
+  $("kuyular-geri").onclick = kuyularGeri;
   $("dosya-ac").onchange = (olay) => { const dosya = olay.target.files[0]; olay.target.value = ""; if (dosya) dosyadanAc(dosya); };
   $("dugme-paylas").onclick = paylas;
 
@@ -4186,7 +4531,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v57";
+const SURUM = "v58";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
