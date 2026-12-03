@@ -2045,7 +2045,7 @@ const AY_ADLARI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temm
 const VARSAYILAN_PROJE = "ANTALYA-ALANYA OTOYOL PROJESİ";
 const DEVAM_EDIYOR = "DEVAM EDİYOR";
 const EXCEL_EN_AZ_SATIR = 27;
-const makineDurumu = { yil: new Date().getFullYear(), ay: new Date().getMonth() + 1, duzenlenen: null };
+const makineDurumu = { yil: new Date().getFullYear(), ay: new Date().getMonth() + 1, duzenlenen: null, duzenlenenMakine: null };
 
 function makineVerisi() {
   const v = depoOku(DEPO_MAKINE, {});
@@ -2168,7 +2168,7 @@ const makineMetrajYazisi = (sayi) => (sayi === null || sayi === undefined || say
 
 function makineCiz() {
   const v = makineVerisi();
-  $("makine-secim").value = v.makine;
+  makineSecenekleriniDoldur();
   $("usta-secim").value = v.usta;
   if (document.activeElement !== $("makine-proje")) $("makine-proje").value = v.proje;
   $("makine-ay-yazi").textContent = makineAyYazisi();
@@ -2192,6 +2192,7 @@ function makineCiz() {
 
 function makineFormuTemizle() {
   makineDurumu.duzenlenen = null;
+  makineDurumu.duzenlenenMakine = null;
   for (const k of ["baslama", "bitis", "kuyu", "onerilen", "yapilan"]) { $("makine-" + k).value = ""; $("makine-" + k).classList.remove("hatali"); }
   $("dugme-makine-ekle").textContent = "Ekle";
   $("dugme-makine-sil").hidden = true;
@@ -2201,6 +2202,7 @@ function makineDuzenle(kimlik) {
   const kayit = makineVerisi().kayitlar.find((k) => k.kimlik === kimlik);
   if (!kayit) return;
   makineDurumu.duzenlenen = kimlik;
+  makineDurumu.duzenlenenMakine = kayit.makine || null;  // listeden kaldırılmış olsa da seçimde görünür, kaydı değişmez
   $("makine-baslama").value = makineTarihKutuya(kayit.baslama);
   $("makine-bitis").value = makineTarihKutuya(kayit.bitis);
   $("makine-kuyu").value = kayit.kuyu || "";
@@ -2229,9 +2231,10 @@ function makineKaydet() {
   if (onerilen.hata) return hataGoster("Önerilen metraj bir sayı olmalı (ör. 35,00).", "makine-onerilen");
   if (yapilan.hata) return hataGoster("Yapılan metraj bir sayı olmalı (ör. 35,00).", "makine-yapilan");
   const v = makineVerisi();
-  const kayit = { ay: makineAyAnahtari(), makine: v.makine, usta: v.usta, baslama: makineTarihYazisi(baslama), bitis: makineTarihYazisi(bitis),
-    kuyu, onerilen: onerilen.deger, yapilan: yapilan.deger, guncelleme: Date.now() };
   const eski = v.kayitlar.find((k) => k.kimlik === makineDurumu.duzenlenen);
+  // düzenlenen kaydın makinesi korunur (makine seçimi değişince düzenleme zaten kapanır)
+  const kayit = { ay: makineAyAnahtari(), makine: (eski && eski.makine) || v.makine, usta: v.usta, baslama: makineTarihYazisi(baslama), bitis: makineTarihYazisi(bitis),
+    kuyu, onerilen: onerilen.deger, yapilan: yapilan.deger, guncelleme: Date.now() };
   let kayitlar;
   if (eski) kayitlar = v.kayitlar.map((k) => (k === eski ? { ...eski, ...kayit, ay: eski.ay } : k));  // kendi ayında kalır
   else kayitlar = [...v.kayitlar, { ...kayit, kimlik: yeniKimlik() }];
@@ -2643,8 +2646,10 @@ function makineAc() {
 function makineSecenekleriniDoldur() {
   const secim = $("makine-secim");
   secim.textContent = "";
-  for (const ad of metrajMakineleri()) secim.appendChild(new Option(ad, ad));
-  secim.value = makineVerisi().makine;
+  const liste = metrajMakineleri(), ek = makineDurumu.duzenlenenMakine;
+  for (const ad of liste) secim.appendChild(new Option(ad, ad));
+  if (ek && !liste.includes(ek)) secim.appendChild(new Option(`${ek} (listede yok)`, ek));
+  secim.value = ek || makineVerisi().makine;
   const oneriler = $("kuyu-makine-onerileri");
   oneriler.textContent = "";
   for (const ad of tumMakineler()) oneriler.appendChild(new Option(ad, ad));
@@ -5086,30 +5091,46 @@ async function yoksayilanlariSifirla() {
 }
 
 // ---- Proje düzeni: kuyular bilgisayardaki proje / klasörlere yerleşir (bilgisayar "Proje Düzeni - Bilgisayar.zip" yazar)
-// Eşleştirme kuyu adıyla yapılır (boşluk / tire / büyük-küçük harf farkı yok). Bilgisayarda olmayan kuyu, proje adı yazım
-// farkıyla eşleşen projeye ya da bilgisayarda tek proje varsa ona girer; klasörü korunur.
+// Eşleştirme kuyu adıyla yapılır (boşluk / tire / büyük-küçük harf farkı yok). Aynı ad bilgisayarda birden çok yerdeyse
+// kuyunun telefondaki proje / klasörüne uyan yer seçilir; hiçbiri uymazsa kuyu yerinde kalır. Bilgisayarda olmayan kuyu,
+// proje adı yazım farkıyla eşleşen projeye ya da bilgisayarda tek proje varsa ona girer; klasörü korunur.
 function projeDuzeniPlani(duzen) {
   const projeler = {};
   for (const [proje, klasorler] of Object.entries(duzen?.projeler || {})) {
     const ad = adTemizle(proje);
     if (ad) projeler[ad] = [...new Set((Array.isArray(klasorler) ? klasorler : []).map(adTemizle).filter(Boolean))];
   }
-  const puan = (yer) => (yer.proje ? 1 : 0) + (yer.klasor ? 1 : 0);
-  const yerler = new Map();  // aynı kuyunun birden çok dosyası varsa en ayrıntılı yeri (klasörlü > projeli > projesiz)
+  const yerler = new Map();  // kuyu adı → bilgisayardaki ayrı yerleri
   for (const k of Array.isArray(duzen?.kuyular) ? duzen.kuyular : []) {
     const anahtar = adNormal(k?.kuyu), proje = adTemizle(k?.proje);
     if (!anahtar) continue;
-    const yer = { proje, klasor: proje ? adTemizle(k?.klasor) : "" };
-    if (!yerler.has(anahtar) || puan(yer) > puan(yerler.get(anahtar))) yerler.set(anahtar, yer);
+    const yer = { proje, klasor: proje ? adTemizle(k?.klasor) : "" }, liste = yerler.get(anahtar) || [];
+    if (!liste.some((y) => adNormal(y.proje) === adNormal(yer.proje) && adNormal(y.klasor) === adNormal(yer.klasor))) liste.push(yer);
+    yerler.set(anahtar, liste);
   }
+  // aynı yerin daha az ayrıntılı kopyası (projesiz ya da aynı projede klasörsüz) daha ayrıntılısı varken sayılmaz
+  for (const [anahtar, liste] of yerler) {
+    yerler.set(anahtar, liste.filter((y) => !liste.some((o) => o !== y
+      && (!y.proje ? !!o.proje : !y.klasor && !!o.klasor && adNormal(o.proje) === adNormal(y.proje)))));
+  }
+  const yerSec = (liste, v) => {
+    const proje = adNormal(kuyuProjesi(v)), klasor = adNormal(kuyuKlasoru(v));
+    const tam = liste.find((y) => adNormal(y.proje) === proje && adNormal(y.klasor) === klasor);
+    if (tam) return tam;
+    const projede = liste.filter((y) => adNormal(y.proje) === proje);
+    if (projede.length === 1) return projede[0];
+    return liste.length === 1 ? liste[0] : null;
+  };
   const projeAdlari_ = Object.keys(projeler), tekProje = projeAdlari_.length === 1 ? projeAdlari_[0] : null;
-  const degisiklikler = [], eslesmeyenler = [];
+  const degisiklikler = [], eslesmeyenler = [], belirsizler = [];
   let eslesen = 0;
   for (const [kimlik, kayit] of Object.entries(kuyular)) {
     const v = kimlik === aktifKimlik ? veri : kayit?.veri;
     const ad = adTemizle(v?.kuyu_bilgileri?.kuyu);
     if (!v || (!ad && !kuyuIcerigiVar(v))) continue;
-    let yer = ad ? yerler.get(adNormal(ad)) : null;
+    const adaylar = ad ? yerler.get(adNormal(ad)) : null;
+    let yer = adaylar ? yerSec(adaylar, v) : null;
+    if (adaylar && !yer) { belirsizler.push(ad); continue; }  // bilgisayarda bu adla birden çok kuyu var, hangisi belli değil
     const eslesti = !!yer;
     if (eslesti) eslesen++;
     else {
@@ -5122,7 +5143,7 @@ function projeDuzeniPlani(duzen) {
     }
     if (yer.proje !== kuyuProjesi(v) || yer.klasor !== kuyuKlasoru(v)) degisiklikler.push({ kimlik, ad, eslesti, ...yer });
   }
-  return { projeler, degisiklikler, eslesmeyenler, eslesen };
+  return { projeler, degisiklikler, eslesmeyenler, belirsizler, eslesen };
 }
 
 function projeDuzeniniUygula(plan) {
@@ -5161,6 +5182,10 @@ async function projeDuzeniniAl(dosya) {
     const nereye = !tasinan.length ? "" : tasinan.length === plan.eslesmeyenler.length && new Set(tasinan.map((k) => k.proje)).size === 1
       ? ` "${tasinan[0].proje}" projesine konacak;` : ` ${tasinan.length} tanesi bilgisayardaki projeye konacak;`;
     satirlar.push(`Bilgisayarda olmayan ${plan.eslesmeyenler.length} kuyu (${adlar}):${nereye} bilgisayara Kaydet ile gönderilebilir.`);
+  }
+  if (plan.belirsizler.length) {
+    satirlar.push(`Bilgisayarda aynı adla birden çok yerde olan ${plan.belirsizler.length} kuyu yerinde kalacak `
+      + `(${plan.belirsizler.slice(0, 6).join(", ")}${plan.belirsizler.length > 6 ? " …" : ""}); gerekirse elle taşıyın.`);
   }
   if (eskiProjeler.length) satirlar.push(`Telefondaki öteki projeler listeden kalkar: ${eskiProjeler.join(", ")}`);
   if (!plan.degisiklikler.length && !eskiProjeler.length) {
@@ -5310,7 +5335,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v62";
+const SURUM = "v63";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
