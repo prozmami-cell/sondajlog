@@ -73,13 +73,13 @@
   <section class="sekme" id="sekme-manevra">
     <details class="kart" id="kuyu-karti">
       <summary>Kuyu bilgileri</summary>
-      <label>Proje<input id="kuyu-proje" autocomplete="off"></label>
+      <label>Proje<select id="kuyu-proje"></select></label>
       <div class="iki">
-        <label>Klasör<input id="kuyu-klasor" autocomplete="off" placeholder="ör. V16"></label>
+        <label>Klasör<select id="kuyu-klasor"></select></label>
         <label>Kuyu<input id="kuyu-kuyu" autocomplete="off"></label>
       </div>
       <div class="iki">
-        <label>Makine<input id="kuyu-makine" autocomplete="off" list="kuyu-makine-onerileri"></label>
+        <label>Makine<select id="kuyu-makine"></select></label>
         <label>Durum<select id="kuyu-durum">
           <option value="">Otomatik</option>
           <option>Planlanan</option>
@@ -87,7 +87,6 @@
           <option>Tamamlandı</option>
         </select></label>
       </div>
-      <datalist id="kuyu-makine-onerileri"></datalist>
       <div class="iki">
         <label>Başlama Tarihi<input id="kuyu-baslama_tarihi" inputmode="numeric" maxlength="10" placeholder="gg/aa/yyyy" autocomplete="off"></label>
         <label>Bitiş Tarihi<input id="kuyu-bitis_tarihi" inputmode="numeric" maxlength="10" placeholder="gg/aa/yyyy" autocomplete="off"></label>

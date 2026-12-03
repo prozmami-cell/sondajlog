@@ -789,7 +789,67 @@ function tcrCiz(secilecek) {
     "Henüz sonuç yok");
 }
 
+// ---- seçim listeleri (Proje / Klasör / Makine): listedekiler + boş seçenek + "Yeni …"; listede olmayan değer de görünür
+const YENI_SECIM = "\u0000yeni";
+const SECIM_ADLARI = { proje: "Proje", klasor: "Klasör", makine: "Makine" };
+
+function secimiDoldur(secim, liste, deger, bos, yeni) {
+  secim.textContent = "";
+  secim.appendChild(new Option(bos, ""));
+  const adlar = [...liste];
+  if (deger && !adlar.includes(deger)) adlar.push(deger);
+  for (const ad of adlar) secim.appendChild(new Option(ad, ad));
+  if (yeni) secim.appendChild(new Option(yeni, YENI_SECIM));
+  secim.value = deger || "";
+}
+
+// proje seçilmeden klasör seçilemez (masaüstünde de klasör projenin içindedir)
+function konumSecimleriniDoldur(projeSecimi, klasorSecimi, proje, klasor) {
+  secimiDoldur(projeSecimi, projeAdlari(), proje, "Projesiz", "＋ Yeni proje…");
+  secimiDoldur(klasorSecimi, proje ? klasorAdlari(proje) : [], klasor, proje ? "Klasörsüz (projenin içinde)" : "Önce proje seçin",
+    proje ? "＋ Yeni klasör…" : null);
+  klasorSecimi.disabled = !proje && !klasor;
+}
+
+function kuyuSecimleriniDoldur() {
+  const b = veri.kuyu_bilgileri;
+  konumSecimleriniDoldur($("kuyu-proje"), $("kuyu-klasor"), b.proje || "", b.klasor || "");
+  secimiDoldur($("kuyu-makine"), tumMakineler(), b.makine || "", "Seçilmedi", "＋ Yeni makine…");
+}
+
+// "Yeni …" seçilince ad sorulur; büyük / küçük harf farkıyla var olan ad yazılırsa o kullanılır. Vazgeçilirse null.
+async function yeniSecimAdi(anahtar, mevcut) {
+  const ne = SECIM_ADLARI[anahtar];
+  const cevap = await formSor(`Yeni ${ne.toLocaleLowerCase("tr-TR")}`, "", [{ etiket: `${ne} adı` }], "Ekle");
+  let ad = cevap?.[0];
+  if (!ad) return null;
+  if (anahtar === "makine") ad = ad.toLocaleUpperCase("tr-TR");
+  else {
+    const hata = adHatasi(ad, ne);
+    if (hata) return tamamSor(`Yeni ${ne.toLocaleLowerCase("tr-TR")}`, hata), null;
+  }
+  return ayniAd(mevcut, ad) || ad;
+}
+
+async function kuyuSecimiDegisti(anahtar) {
+  const b = veri.kuyu_bilgileri;
+  let deger = $("kuyu-" + anahtar).value;
+  if (deger === YENI_SECIM) {
+    const mevcut = anahtar === "proje" ? projeAdlari() : anahtar === "klasor" ? klasorAdlari(b.proje) : tumMakineler();
+    deger = await yeniSecimAdi(anahtar, mevcut);
+    if (deger === null) return kuyuSecimleriniDoldur();
+  }
+  // başka projeye geçince o projede olmayan klasör bırakılmaz (liste kuyu taşınmadan önce alınır; yoksa kendi klasörü sayılır)
+  if (anahtar === "proje") b.klasor = (deger && b.klasor && ayniAd(klasorAdlari(deger), b.klasor)) || "";
+  b[anahtar] = deger;
+  if (anahtar !== "makine") kapKaydet(b.proje, b.klasor);
+  kaydet();
+  kuyuSecimleriniDoldur();
+  numuneCiz(false);
+}
+
 function kuyuBilgileriniCiz() {
+  kuyuSecimleriniDoldur();
   for (const anahtar of KUYU_ALANLARI) $("kuyu-" + anahtar).value = veri.kuyu_bilgileri[anahtar] || "";
   $("kuyu-karti").open = !veri.manevralar.length;
   $("ust-kuyu").textContent = veri.kuyu_bilgileri.kuyu || "Yeni kuyu";
@@ -1516,14 +1576,38 @@ function adHatasi(ad, ne) {
 }
 
 // Başlık, metin ve yazı kutuları olan soru; Tamam'da kutulardaki (boşlukları düzeltilmiş) yazılar, Vazgeç'te null.
-// alanlar: [{ etiket, deger, ipucu, oneriler }]
+// alanlar: [{ etiket, deger, ipucu, oneriler }] ya da seçim listesi: [{ etiket, deger, secim: (degerler) => { liste, bos, yeni } }]
+// Seçim listesinde "yeni" seçilince altında ad kutusu açılır. Seçimler, öteki alanlar değişince yeniden doldurulur.
 function formSor(baslik, metin, alanlar, onay = "Tamam") {
   return new Promise((coz) => {
     $("soru-baslik").textContent = baslik;
     const govde = $("soru-metin");
     govde.textContent = metin;
+    const degerler = () => kutular.map((k) => (k.okuyucu ? k.okuyucu() : adTemizle(k.value)));
+    const secimleriDoldur = () => kutular.forEach((k, i) => {
+      if (!k.okuyucu) return;
+      const { liste, bos, yeni } = alanlar[i].secim(degerler());
+      const onceki = k.value === YENI_SECIM ? YENI_SECIM : liste.includes(k.value) || k.value === "" ? k.value : "";
+      secimiDoldur(k, liste, onceki === YENI_SECIM ? "" : onceki, bos, yeni);
+      if (onceki === YENI_SECIM && yeni) k.value = YENI_SECIM;
+      k.disabled = k.options.length < 2;
+      k.yeniKutu.hidden = k.value !== YENI_SECIM;
+    });
     const kutular = alanlar.map((alan, i) => {
       const etiket = Object.assign(document.createElement("label"), { className: "soru-alan", textContent: alan.etiket });
+      if (alan.secim) {
+        const secim = document.createElement("select");
+        const yeniKutu = Object.assign(document.createElement("input"), { autocomplete: "off", placeholder: `Yeni ${alan.etiket.toLocaleLowerCase("tr-TR")} adı`, hidden: true });
+        secim.yeniKutu = yeniKutu;
+        secim.okuyucu = () => (secim.value === YENI_SECIM ? adTemizle(yeniKutu.value) : secim.value);
+        const { liste } = alan.secim(alanlar.map((a) => a.deger || ""));
+        secimiDoldur(secim, liste, alan.deger || "", "", null);
+        secim.addEventListener("change", () => { secimleriDoldur(); if (secim.value === YENI_SECIM) yeniKutu.focus(); });
+        yeniKutu.addEventListener("input", secimleriDoldur);
+        etiket.append(secim, yeniKutu);
+        govde.appendChild(etiket);
+        return secim;
+      }
       const kutu = Object.assign(document.createElement("input"), { value: alan.deger || "", autocomplete: "off", placeholder: alan.ipucu || "" });
       if (alan.oneriler?.length) {
         const liste = Object.assign(document.createElement("datalist"), { id: `soru-oneri-${i}` });
@@ -1543,18 +1627,19 @@ function formSor(baslik, metin, alanlar, onay = "Tamam") {
       coz(deger);
     };
     const tamam = Object.assign(document.createElement("button"), { className: "ana", textContent: onay });
-    tamam.onclick = (olay) => { olay.stopPropagation(); bitir(kutular.map((k) => adTemizle(k.value))); };
+    tamam.onclick = (olay) => { olay.stopPropagation(); bitir(degerler()); };
     const vazgec = Object.assign(document.createElement("button"), { textContent: "Vazgeç" });
     vazgec.onclick = (olay) => { olay.stopPropagation(); bitir(null); };
     kap.append(tamam, vazgec);
-    kutular.forEach((kutu, i) => kutu.addEventListener("keydown", (olay) => {
+    secimleriDoldur();
+    kutular.forEach((kutu, i) => (kutu.yeniKutu || kutu).addEventListener("keydown", (olay) => {
       if (olay.key !== "Enter") return;
       olay.preventDefault();
       i < kutular.length - 1 ? kutular[i + 1].focus() : tamam.click();
     }));
     $("soru").onclick = (olay) => { if (olay.target === $("soru")) bitir(null); };
     $("soru").hidden = false;
-    kutular[0]?.focus();
+    if (!kutular[0]?.okuyucu) kutular[0]?.focus();
   });
 }
 
@@ -1740,14 +1825,17 @@ async function klasorEkle() {
 
 // proje ve klasör sorulur; yazılan ad büyük / küçük harf farkıyla varsa o kullanılır (aynı proje ikiye bölünmesin)
 async function hedefSor(baslik, metin, proje, klasor, klasorZorunlu = false) {
-  const tumKlasorler = [...new Set(projeAdlari().flatMap(klasorAdlari))].sort(dogalSira);
-  const cevap = await formSor(baslik, metin, [
-    { etiket: "Proje", deger: proje, oneriler: projeAdlari() },
-    { etiket: "Klasör", deger: klasor, ipucu: klasorZorunlu ? "" : "boşsa doğrudan projenin içine", oneriler: tumKlasorler },
-  ], "Taşı");
+  const projeAlani = { etiket: "Proje", deger: proje,
+    secim: () => ({ liste: projeAdlari(), bos: klasorZorunlu ? "Proje seçin" : "Projesiz", yeni: "＋ Yeni proje…" }) };
+  // klasör taşınırken adı korunur (hedef projede aynı adlı klasör varsa birleşir); kuyu taşınırken klasör seçilir
+  const alanlar = klasorZorunlu ? [projeAlani] : [projeAlani, { etiket: "Klasör", deger: klasor, secim: ([p]) => ({
+    liste: p ? (ayniAd(projeAdlari(), p) ? klasorAdlari(ayniAd(projeAdlari(), p)) : []) : [],
+    bos: p ? "Klasörsüz (projenin içinde)" : "Önce proje seçin", yeni: p ? "＋ Yeni klasör…" : null }) }];
+  const cevap = await formSor(baslik, metin, alanlar, "Taşı");
+  if (cevap && klasorZorunlu) cevap.push(klasor);
   if (!cevap) return null;
   let [yeniProje, yeniKlasor] = cevap;
-  if (yeniKlasor && !yeniProje) return tamamSor(baslik, "Klasör için bir proje yazın."), null;
+  if (yeniKlasor && !yeniProje) return tamamSor(baslik, "Klasör için önce bir proje seçin."), null;
   if (klasorZorunlu && !yeniKlasor) return tamamSor(baslik, "Klasörün adı boş olamaz."), null;
   for (const [ad, ne] of [[yeniProje, "Proje"], [yeniKlasor, "Klasör"]]) {
     const hata = ad ? adHatasi(ad, ne) : null;
@@ -1762,7 +1850,7 @@ async function kuyuTasi(kimlik) {
   const v = kimlik === aktifKimlik ? veri : kuyular[kimlik]?.veri;
   if (!v) return;
   const ad = v.kuyu_bilgileri?.kuyu || "Adsız kuyu";
-  const hedef = await hedefSor("Kuyuyu Taşı", `"${ad}" nereye taşınsın? Olmayan bir proje ya da klasör yazarsanız oluşturulur.`,
+  const hedef = await hedefSor("Kuyuyu Taşı", `"${ad}" nereye taşınsın?`,
     kuyuProjesi(v), kuyuKlasoru(v));
   if (!hedef) return;
   const [proje, klasor] = hedef;
@@ -2650,9 +2738,7 @@ function makineSecenekleriniDoldur() {
   for (const ad of liste) secim.appendChild(new Option(ad, ad));
   if (ek && !liste.includes(ek)) secim.appendChild(new Option(`${ek} (listede yok)`, ek));
   secim.value = ek || makineVerisi().makine;
-  const oneriler = $("kuyu-makine-onerileri");
-  oneriler.textContent = "";
-  for (const ad of tumMakineler()) oneriler.appendChild(new Option(ad, ad));
+  if (typeof veri !== "undefined" && veri) kuyuSecimleriniDoldur();
 }
 
 function makineBagla() {
@@ -5231,7 +5317,8 @@ function baglantilariKur() {
     $(alan).addEventListener("input", () => { oneri = { baslangic: $("giris-baslangic").value, bitis: $("giris-bitis").value }; });
   }
 
-  for (const anahtar of KUYU_ALANLARI) {
+  for (const anahtar of ["proje", "klasor", "makine"]) $("kuyu-" + anahtar).addEventListener("change", () => kuyuSecimiDegisti(anahtar));
+  for (const anahtar of KUYU_ALANLARI.filter((a) => !(a in SECIM_ADLARI))) {
     $("kuyu-" + anahtar).addEventListener(anahtar === "durum" ? "change" : "input", (olay) => {
       if (anahtar.endsWith("_tarihi")) olay.target.value = tarihiBicimle(olay.target.value);
       veri.kuyu_bilgileri[anahtar] = olay.target.value;
@@ -5334,7 +5421,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v64";
+const SURUM = "v65";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
