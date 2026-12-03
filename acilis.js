@@ -3,6 +3,13 @@
 (() => {
   const kap = document.getElementById("acilis");
   if (!kap) return;
+  // Ayarlar › Genel › "Açılışta logo animasyonunu göster" kapalıysa doğrudan ana ekran
+  try {
+    if (JSON.parse(localStorage.getItem("sondajlog.ayarlar") || "{}").acilis_animasyonu === false) {
+      kap.remove();
+      return;
+    }
+  } catch (hata) { /* ayar okunamazsa animasyon oynar */ }
   const $ = (ad) => document.getElementById("acilis-" + ad);
   const NS = "http://www.w3.org/2000/svg";
   const ARALIK = 70;  // şeritler arası mesafe

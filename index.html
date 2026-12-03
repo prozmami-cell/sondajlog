@@ -87,12 +87,7 @@
           <option>Tamamlandı</option>
         </select></label>
       </div>
-      <datalist id="kuyu-makine-onerileri">
-        <option value="HANJİN"></option>
-        <option value="TSM-750"></option>
-        <option value="ALİ MUĞULTAY"></option>
-        <option value="RECEP MUĞULTAY"></option>
-      </datalist>
+      <datalist id="kuyu-makine-onerileri"></datalist>
       <div class="iki">
         <label>Başlama Tarihi<input id="kuyu-baslama_tarihi" inputmode="numeric" maxlength="10" placeholder="gg/aa/yyyy" autocomplete="off"></label>
         <label>Bitiş Tarihi<input id="kuyu-bitis_tarihi" inputmode="numeric" maxlength="10" placeholder="gg/aa/yyyy" autocomplete="off"></label>
@@ -321,8 +316,11 @@
   </div>
   <div class="katman-govde ana-govde" id="ana-govde">
     <div class="ana-selam">
-      <h1>Hoş Geldin</h1>
-      <div id="ana-tarih"></div>
+      <div>
+        <h1 id="ana-selam-baslik">Hoş Geldin</h1>
+        <div id="ana-tarih"></div>
+      </div>
+      <button class="ikon" id="ana-ayarlar" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>
     </div>
     <button class="genis ana-devam" id="ana-devam"></button>
     <div class="ana-arama">
@@ -388,6 +386,7 @@
       <button id="menu-ana"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/></svg>Ana Sayfa<span class="menu-not"></span></button>
       <button id="menu-makine"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Makine Metrajı<span class="menu-not" id="menu-makine-not"></span></button>
       <button id="menu-fotolar"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Kuyu Fotoğrafları<span class="menu-not" id="menu-fotolar-not"></span></button>
+      <button id="menu-ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>Ayarlar<span class="menu-not"></span></button>
     </div>
     <div id="kuyu-listesi"></div>
     <label class="dosya-dugmesi genis">Dosyadan Aç (.json)<input type="file" accept=".json,application/json" id="dosya-ac" hidden></label>
@@ -502,6 +501,62 @@
       <button class="genis" id="dugme-foto-zip">ZIP Olarak İndir / Paylaş</button>
       <p class="aciklama" style="margin-top: 10px"><b>Bilgisayara Gönder:</b> bu kuyunun bilgisayara gitmemiş fotoğrafları (ZIP + yanında bilgi dosyası) → Dosyalara Kaydet → OneDrive › Logvera; bilgisayarda "Telefonu İzle" açıksa kuyunun klasörüne kendiliğinden eklenir. <b>ZIP Olarak İndir:</b> bütün fotoğraflar, yalnızca fotoğraf; başka firmaya gönderilebilir.</p>
       <p class="aciklama">ZIP'te yalnızca fotoğraflar var, tek klasörde: SK-1_Lokasyon_01.jpg, SK-1_Sandik_01.jpg … Başka firmaya olduğu gibi gönderilebilir.</p>
+    </div>
+  </div>
+</div>
+
+<!-- AYARLAR (bilgisayardaki Ayarlar'ın telefondaki karşılığı) -->
+<div class="katman" id="katman-ayarlar" hidden>
+  <div class="katman-ust">
+    <button class="metin" id="ayarlar-kapat">Kapat</button>
+    <div class="katman-baslik">Ayarlar</div>
+    <span class="katman-bosluk"></span>
+  </div>
+  <div class="katman-govde">
+    <p class="aciklama">Bu telefondaki Logvera'nın ayarları. Bilgisayardaki Logvera'yı etkilemez.</p>
+    <div class="kart">
+      <div class="kart-baslik">Kullanıcı <span class="ipucu">Ana Sayfa'da "Hoş Geldin, …" yazısında görünür. Boş bırakılırsa ad gösterilmez.</span></div>
+      <div class="yass-satiri"><input id="ayar-kullanici" autocomplete="off" placeholder="Adınız" enterkeyhint="done"><button class="ana" id="ayar-kullanici-kaydet">Kaydet</button></div>
+      <div class="ayar-mesaj" id="ayar-kullanici-mesaj"></div>
+    </div>
+    <div class="kart">
+      <div class="kart-baslik">Proje düzeni <span class="ipucu">Telefondaki kuyular, kuyu adına göre bilgisayardaki proje ve klasörlerine yerleşir. Bilgisayardaki Logvera bu dosyayı kayıt klasörüne kendiliğinden yazar ve günceller.</span></div>
+      <label class="dosya-dugmesi ana genis">Bilgisayardan Al<input type="file" accept=".zip,application/zip" id="ayar-proje-duzeni" hidden></label>
+      <p class="aciklama ayar-not">OneDrive › Logvera › <b>Proje Düzeni - Bilgisayar.zip</b>. Uygulamadan önce ne değişeceği gösterilir.</p>
+    </div>
+    <div class="kart">
+      <div class="kart-baslik">Manevra boyları <span class="ipucu">Yeni manevra önerisi ve numune tipinin bulunması bu boylarla yapılır. Kayıtlı kuyulardaki manevralar değişmez.</span></div>
+      <div class="uc">
+        <label>Manevra (m)<input id="ayar-manevra_boyu" inputmode="decimal" autocomplete="off"></label>
+        <label>SPT (m)<input id="ayar-spt_boyu" inputmode="decimal" autocomplete="off"></label>
+        <label>UD (m)<input id="ayar-ud_boyu" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label>
+      </div>
+      <div class="dugmeler"><button class="ana" id="ayar-boy-kaydet">Kaydet</button><button id="ayar-boy-sifirla">Varsayılana Dön</button></div>
+      <div class="ayar-mesaj" id="ayar-boy-mesaj"></div>
+    </div>
+    <div class="kart" data-makine-listesi="panel_makineleri">
+      <div class="kart-baslik">Makine durumu (Ana Sayfa) <span class="ipucu">Ana Sayfa'daki Makine Durumu bölümünde gösterilen makineler. Kuyu Bilgileri'ndeki Makine önerilerine de girer.</span></div>
+      <div class="ayar-makineler"></div>
+      <div class="yass-satiri"><input autocomplete="off" autocapitalize="characters" placeholder="Yeni makine adı" enterkeyhint="done"><button class="ana">Ekle</button></div>
+      <div class="ayar-mesaj"></div>
+    </div>
+    <div class="kart" data-makine-listesi="metraj_makineleri">
+      <div class="kart-baslik">Makine Metrajı makineleri <span class="ipucu">Makine Metrajı sayfasındaki makine seçimi ve Excel'den alırken makine adının tanınması bu listeyle yapılır. Listeden kaldırılan makinenin kayıtlı metrajları silinmez.</span></div>
+      <div class="ayar-makineler"></div>
+      <div class="yass-satiri"><input autocomplete="off" autocapitalize="characters" placeholder="Yeni makine adı" enterkeyhint="done"><button class="ana">Ekle</button></div>
+      <div class="ayar-mesaj"></div>
+    </div>
+    <div class="kart">
+      <div class="kart-baslik">Ana Sayfa · Kontrol edilmesi gerekenler <span class="ipucu">Bitiş tarihi boş ve bu kadar gündür manevra girilmemiş kuyu "takılı" sayılır. ✕ ile yoksaydığınız uyarılar burada sıfırlanır.</span></div>
+      <div class="alan-etiketi">Takılı kuyu eşiği (gün)</div>
+      <div class="yass-satiri"><input id="ayar-takili-gun" inputmode="numeric" autocomplete="off" enterkeyhint="done"><button class="ana" id="ayar-takili-kaydet">Kaydet</button></div>
+      <div class="ayar-mesaj" id="ayar-takili-mesaj"></div>
+      <div class="yass-satiri ayar-yoksay"><span id="ayar-yoksay-sayi"></span><button id="ayar-yoksay-sifirla">Yoksayılanları Sıfırla</button></div>
+    </div>
+    <div class="kart">
+      <div class="kart-baslik">Genel <span class="ipucu">Açılış animasyonu bir sonraki açılışta geçerli olur.</span></div>
+      <label class="onay"><input type="checkbox" id="ayar-acilis"><span>Açılışta logo animasyonunu göster</span></label>
+      <p class="aciklama ayar-not" id="ayar-surum"></p>
     </div>
   </div>
 </div>

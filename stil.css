@@ -441,7 +441,7 @@ button.marka:active { background: none; opacity: .75; }
 .koyu-cam .kuyu.aktif { border-color: var(--cam-mavi); box-shadow: 0 0 0 2px rgba(79, 149, 255, .25); }
 .koyu-cam .kuyu.kap { border-left: 4px solid var(--cam-mavi); }
 .koyu-cam .kuyu.kap b::before { color: var(--cam-mavi); }
-.koyu-cam .menu-sayfalar { grid-template-columns: repeat(3, 1fr); }
+.koyu-cam .menu-sayfalar { grid-template-columns: repeat(2, 1fr); }
 .koyu-cam .menu-sayfalar button { color: var(--cam-yazi); padding: 10px 6px; font-size: 14px; }
 .koyu-cam .menu-sayfalar svg { color: var(--cam-acik-mavi); }
 
@@ -531,6 +531,19 @@ svg.halka text { fill: var(--cam-yazi); stroke: none; text-anchor: middle; }
 .makine-isik::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #64748B; }
 .makine-isik.calisiyor { color: var(--cam-yesil); }
 .makine-isik.calisiyor::before { background: var(--cam-yesil); box-shadow: 0 0 8px rgba(52, 211, 153, .8); }
+
+/* Ayarlar */
+.katman-bosluk { min-width: 64px; }
+.ayar-mesaj { font-size: 13px; color: #15803D; min-height: 0; margin-top: 6px; }
+.ayar-mesaj:empty { display: none; }
+.ayar-mesaj.hata { color: var(--hata); }
+.ayar-not { margin: 8px 0 0; font-size: 13px; }
+.ayar-makineler { margin-bottom: 8px; }
+.ayar-makine { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--cizgi); font-weight: 600; }
+.ayar-makine:first-child { border-top: 0; }
+.ayar-yoksay { margin-top: 12px; justify-content: space-between; font-size: 14px; color: var(--soluk); }
+.ana-selam { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.koyu-cam .ana-selam .ikon { flex: none; margin: -6px -8px 0 0; }
 
 /* Ana Sayfa'daki uyarıdan açılan manevra satırı kısa süre vurgulanır */
 .satir.isaretli { animation: isaretle 2.6s ease-out; }

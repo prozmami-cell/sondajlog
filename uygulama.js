@@ -76,10 +76,44 @@ function depoYaz(anahtar, deger) {
   }
 }
 
+// ---------- Ayarlar (☰ › Ayarlar; bilgisayardaki Ayarlar'ın telefondaki karşılığı) ----------
+const DEPO_AYARLAR = "sondajlog.ayarlar";
+const VARSAYILAN_BOYLAR = { manevra_boyu: 1.5, spt_boyu: 0.45, ud_boyu: 0.5 };
+const ayar = (anahtar) => depoOku(DEPO_AYARLAR, {})?.[anahtar];
+const ayarYaz = (anahtar, deger) => depoYaz(DEPO_AYARLAR, { ...depoOku(DEPO_AYARLAR, {}), [anahtar]: deger });
+function boyAyari(anahtar) {
+  const deger = r2(Number(ayar(anahtar)));
+  return deger > 0 && deger <= 10 ? deger : VARSAYILAN_BOYLAR[anahtar];
+}
+const manevraBoyu = () => boyAyari("manevra_boyu");
+const sptBoyu = () => boyAyari("spt_boyu");
+const udBoyu = () => boyAyari("ud_boyu");
+const ilkOneri = () => ({ baslangic: "0,00", bitis: yaziya(manevraBoyu()) });
+// Ayarlar'da düzenlenen makine listesi; hiç ayarlanmamışsa (metraj listesi boşsa da) varsayılan liste
+function makineListesi(anahtar) {
+  const liste = ayar(anahtar);
+  if (Array.isArray(liste)) {
+    const temiz = liste.map((ad) => String(ad ?? "").trim().replace(/\s+/g, " ")).filter(Boolean);
+    if (temiz.length || anahtar === "panel_makineleri") return temiz;
+  }
+  return [...MAKINELER];
+}
+const metrajMakineleri = () => makineListesi("metraj_makineleri");
+const panelMakineleri = () => makineListesi("panel_makineleri");
+function tumMakineler() {
+  const adlar = [];
+  for (const ad of [...metrajMakineleri(), ...panelMakineleri()]) {
+    if (!adlar.some((a) => a.toLocaleUpperCase("tr-TR") === ad.toLocaleUpperCase("tr-TR"))) adlar.push(ad);
+  }
+  return adlar;
+}
+const takiliGun = () => { const gun = parseInt(ayar("takili_gun"), 10); return gun >= 1 ? gun : 30; };
+const kullaniciAdi = () => String(ayar("kullanici_adi") || "").trim().replace(/\s+/g, " ");
+
 let kuyular = depoOku(DEPO_KUYULAR, {});
 let aktifKimlik = depoOku(DEPO_AKTIF, null);
 let veri;
-let oneri = { baslangic: "0,00", bitis: "1,50" };
+let oneri = ilkOneri();
 
 function yeniKimlik() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -136,7 +170,7 @@ function kuyuAc(kimlik) {
 function yeniKuyu() {
   aktifKimlik = yeniKimlik();
   veri = bosVeri();
-  oneri = { baslangic: "0,00", bitis: "1,50" };
+  oneri = ilkOneri();
   kaydet();
   tcrGirisiniTemizle();
   hepsiniCiz();
@@ -156,9 +190,9 @@ function kayittakiTip(numuneTipi) {
   return "K";
 }
 
-// tam 1,50 ya da 1,00 m'lik karot manevrası düzenli manevradır (ör. 20,00-21,00 -> sıradaki 21,00-22,00)
+// Ayarlar'daki manevra boyunda (1,50) ya da tam 1,00 m'lik karot manevrası düzenli manevradır (ör. 20,00-21,00 -> 21,00-22,00)
 const duzenliManevraBoyu = (numuneTipi, uzunluk) =>
-  (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) ? null : [1.5, 1].includes(uzunluk) ? uzunluk : null;
+  (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) ? null : [manevraBoyu(), 1].includes(uzunluk) ? uzunluk : null;
 
 function yeniDurumuBul(oncekiDurum, numuneTipi, uzunluk) {
   if (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) return "spt_modu";
@@ -180,14 +214,15 @@ function sonDerinlik() {
 function sonrakiOneri(derinlik, numuneTipi, durum, uzunluk = null) {
   let bitis;
   if (numuneTipi.startsWith("SPT") || numuneTipi.startsWith("UD")) {
-    bitis = r2(Math.ceil(derinlik / 1.5) * 1.5);
-    if (bitis <= derinlik) bitis = r2(bitis + 1.5);
+    const boy = manevraBoyu();
+    bitis = r2(Math.ceil(Math.round(derinlik / boy * 1e6) / 1e6) * boy);
+    if (bitis <= derinlik) bitis = r2(bitis + boy);
   } else if (duzenliManevraBoyu(numuneTipi, uzunluk)) {
     bitis = r2(derinlik + uzunluk);  // 1,50 ya da 1,00 m'lik karottan sonra aynı boyda manevra
   } else if (durum === "spt_modu") {
-    bitis = r2(derinlik + 0.45);
+    bitis = r2(derinlik + sptBoyu());
   } else {
-    bitis = r2(derinlik + 1.5);
+    bitis = r2(derinlik + manevraBoyu());
   }
   return { baslangic: yaziya(derinlik), bitis: yaziya(bitis) };
 }
@@ -316,13 +351,13 @@ function manevraAraliginiKaydet() {
 
 function oneriyiHesapla() {
   const son = veri.manevralar[veri.manevralar.length - 1];
-  oneri = son ? sonrakiOneri(sayiya(son[1]), son[2], durumuHesapla(veri.manevralar), r2(sayiya(son[1]) - sayiya(son[0]))) : { baslangic: "0,00", bitis: "1,50" };
+  oneri = son ? sonrakiOneri(sayiya(son[1]), son[2], durumuHesapla(veri.manevralar), r2(sayiya(son[1]) - sayiya(son[0]))) : ilkOneri();
 }
 
 function manevrayiIsle(baslangic, bitis, zorunluTip = null) {
   const uzunluk = r2(bitis - baslangic);
   let tip = zorunluTip;
-  if (tip === null) tip = uzunluk === 0.45 ? "SPT" : uzunluk === 0.5 ? "UD" : "K";
+  if (tip === null) tip = uzunluk === sptBoyu() ? "SPT" : uzunluk === udBoyu() ? "UD" : "K";
   let numuneTipi = "K";
   if (tip === "SPT") numuneTipi = `SPT-${veri.manevralar.filter((m) => m[2].startsWith("SPT")).length + 1}`;
   if (tip === "UD") numuneTipi = `UD-${veri.manevralar.filter((m) => m[2].startsWith("UD")).length + 1}`;
@@ -341,7 +376,7 @@ async function manevraEkle() {
 
   let zorunluTip = null;
   const uzunluk = r2(bitis - baslangic);
-  if (uzunluk < 0.45) {
+  if (uzunluk < sptBoyu()) {
     const cevap = await sor("Refü SPT", `${yaziya(uzunluk)} m'lik bu manevra refü ile biten bir SPT mi?`,
       [["SPT olarak kaydet", "SPT", true], ["Karot (K) olarak kaydet", "K"]]);
     if (cevap === null) return;
@@ -2016,7 +2051,7 @@ function makineVerisi() {
   const v = depoOku(DEPO_MAKINE, {});
   return {
     kayitlar: Array.isArray(v.kayitlar) ? v.kayitlar.filter((k) => k && k.kimlik) : [],
-    makine: MAKINELER.includes(v.makine) ? v.makine : MAKINELER[0],
+    makine: metrajMakineleri().includes(v.makine) ? v.makine : metrajMakineleri()[0],
     usta: USTALAR.includes(v.usta) ? v.usta : USTALAR[0],
     proje: typeof v.proje === "string" && v.proje.trim() ? v.proje : VARSAYILAN_PROJE,
     silinenler: v.silinenler && typeof v.silinenler === "object" ? v.silinenler : {},  // {kimlik: silinme zamanı}
@@ -2173,7 +2208,7 @@ function makineDuzenle(kimlik) {
   $("makine-yapilan").value = makineMetrajYazisi(kayit.yapilan);
   // düzenlenen satırın makinesi ve ustası seçilir (yeni satırlar seçili makine/ustayla girilir)
   if (USTALAR.includes(kayit.usta)) makineYaz({ usta: kayit.usta });
-  if (MAKINELER.includes(kayit.makine)) makineYaz({ makine: kayit.makine });
+  if (metrajMakineleri().includes(kayit.makine)) makineYaz({ makine: kayit.makine });
   $("dugme-makine-ekle").textContent = "Güncelle";
   $("dugme-makine-sil").hidden = false;
   makineCiz();
@@ -2352,7 +2387,8 @@ function zipOku(tampon) {
 function gelenMakineKaydi(ham) {
   if (!ham || typeof ham !== "object" || !String(ham.kimlik || "").trim()) return null;
   const ay = String(ham.ay || "");
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ay) || !MAKINELER.includes(ham.makine)) return null;
+  // makine listesi Ayarlar'da değişebilir: listeden çıkarılmış makinenin kaydı da kaybolmasın (adı boş olmasın yeter)
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ay) || !String(ham.makine || "").trim()) return null;
   const baslama = makineTarihCoz(ham.baslama), bitis = ham.bitis ? makineTarihCoz(ham.bitis) : null;
   const kuyu = String(ham.kuyu || "").trim().toLocaleUpperCase("tr-TR");
   if (!baslama || !kuyu || (ham.bitis && !bitis)) return null;
@@ -2490,8 +2526,8 @@ async function excelSayfalari(tampon) {
 function excelMakinesi(yazi) {
   yazi = String(yazi ?? "").trim().toLocaleUpperCase("tr-TR");
   if (!yazi) return null;
-  for (const m of MAKINELER) if (yazi === m || yazi.includes(m)) return m;
-  for (const m of MAKINELER) if (yazi.length >= 3 && m.startsWith(yazi)) return m;  // kısaltma: "TSM" -> "TSM-750"
+  for (const m of metrajMakineleri()) if (yazi === m || yazi.includes(m)) return m;
+  for (const m of metrajMakineleri()) if (yazi.length >= 3 && m.startsWith(yazi)) return m;  // kısaltma: "TSM" -> "TSM-750"
   return null;
 }
 
@@ -2603,10 +2639,20 @@ function makineAc() {
   makineCiz();
 }
 
+// Makine Metrajı'ndaki makine seçimi ve Kuyu Bilgileri'ndeki Makine önerileri (Ayarlar'daki listelerden)
+function makineSecenekleriniDoldur() {
+  const secim = $("makine-secim");
+  secim.textContent = "";
+  for (const ad of metrajMakineleri()) secim.appendChild(new Option(ad, ad));
+  secim.value = makineVerisi().makine;
+  const oneriler = $("kuyu-makine-onerileri");
+  oneriler.textContent = "";
+  for (const ad of tumMakineler()) oneriler.appendChild(new Option(ad, ad));
+}
+
 function makineBagla() {
-  for (const [secim, liste] of [["makine-secim", MAKINELER], ["usta-secim", USTALAR]]) {
-    for (const ad of liste) $(secim).appendChild(new Option(ad, ad));
-  }
+  makineSecenekleriniDoldur();
+  for (const ad of USTALAR) $("usta-secim").appendChild(new Option(ad, ad));
   $("makine-secim").onchange = () => { makineYaz({ makine: $("makine-secim").value }); makineFormuTemizle(); makineCiz(); };
   $("usta-secim").onchange = () => makineYaz({ usta: $("usta-secim").value });
   $("makine-proje").addEventListener("change", () => makineYaz({ proje: $("makine-proje").value.trim() || VARSAYILAN_PROJE }));
@@ -3229,7 +3275,7 @@ async function satiriGuncelle() {
   const bas = r2(baslangic), bit = r2(bitis);
 
   let darbeler = null;
-  let uzunluk = 0.5;
+  let uzunluk = udBoyu();
   if (tip === "SPT") {
     const kutular = ["duzen-d1", "duzen-d2", "duzen-d3"];
     const yazilar = kutular.map((k) => $(k).value);
@@ -4450,7 +4496,6 @@ const DEPO_ANA = "sondajlog.anaSayfa";                  // {proje, sekme, filtre
 const DEPO_YOKSAY = "sondajlog.yoksayilanUyarilar";     // ["kimlik|tür|detay", ...]
 const DEPO_TAMAMLANAN = "sondajlog.tamamlanmaAnlari";   // {kimlik: an}: bitiş tarihinin yazıldığı an (Canlı Akış)
 const TUM_PROJELER = "Tüm projeler";
-const TAKILI_GUN = 30;  // bilgisayardaki varsayılan "takılı kuyu" eşiği
 const BITIS_EKSIK = "Bitiş tarihi eksik";
 const DURUMLAR = ["Planlanan", "Devam Ediyor", "Tamamlandı"];
 const DURUM_SINIFI = { "Planlanan": "planlanan", "Devam Ediyor": "devam", "Tamamlandı": "tamam", [BITIS_EKSIK]: "eksik" };
@@ -4566,7 +4611,7 @@ function anaKuyulari(bugun) {
     sonEtkinlik ??= kayitAn;
     const sessizGun = gunFarki(bugun, sonEtkinlik);
     const durum = DURUMLAR.find((d) => adNormal(d) === adNormal(bilgi.durum))
-      || (!manevralar.length ? "Planlanan" : String(bilgi.bitis_tarihi).trim() ? "Tamamlandı" : sessizGun >= TAKILI_GUN ? BITIS_EKSIK : "Devam Ediyor");
+      || (!manevralar.length ? "Planlanan" : String(bilgi.bitis_tarihi).trim() ? "Tamamlandı" : sessizGun >= takiliGun() ? BITIS_EKSIK : "Devam Ediyor");
     const ilk = manevralar[0], son = manevralar[manevralar.length - 1], gunler = Object.keys(gunluk).sort();
     sonuc.push({
       kimlik, ad: ad || "Adsız kuyu", proje: kuyuProjesi(v), klasor: kuyuKlasoru(v), iceAktarildi: !!kayit.iceAktarildi,
@@ -4623,6 +4668,7 @@ function camSatir(kap, baslik, alt, sag, islem, sinif = "") {
 function anaSayfayiCiz() {
   anaSon = anaHesapla();
   const b = anaSon.bugun;
+  $("ana-selam-baslik").textContent = kullaniciAdi() ? `Hoş Geldin, ${kullaniciAdi()}` : "Hoş Geldin";
   $("ana-tarih").textContent = `${b.getDate()} ${AY_ADLARI[b.getMonth()]} ${b.getFullYear()}, ${GUN_ADLARI[b.getDay()]}`;
   $("ana-devam").textContent = `Açık kuyu: ${veri.kuyu_bilgileri.kuyu || "Yeni kuyu"}  ›`;
   const ozet = $("ana-ozet");
@@ -4815,7 +4861,7 @@ function akisOlaylari(liste) {
 function makineDurumlari(liste, bugun) {
   const { devamEden } = makineKayitOzeti(bugun), anahtar = gunAnahtari(bugun);
   const adlar = new Map();
-  for (const ad of [...MAKINELER, ...liste.map((k) => k.makine)]) if (ad && !adlar.has(adNormal(ad))) adlar.set(adNormal(ad), ad);
+  for (const ad of panelMakineleri()) if (ad && !adlar.has(adNormal(ad))) adlar.set(adNormal(ad), ad);  // Ayarlar › Makine Durumu
   return [...adlar].map(([normal, ad]) => {
     const kuyulari = liste.filter((k) => adNormal(k.makine) === normal);
     let kesin = 0, yaklasik = 0;
@@ -4919,6 +4965,232 @@ function anaSayfaBagla() {
     depoYaz(DEPO_YOKSAY, []);
     kontrolCiz();
   };
+}
+
+// ---------- Ayarlar sayfası ----------
+const AYAR_MAKINE_LISTELERI = {
+  panel_makineleri: { enAzBir: false },
+  metraj_makineleri: { enAzBir: true },
+};
+
+function ayarMesaji(kimlik, metin, hata = false) {
+  const kutu = typeof kimlik === "string" ? $(kimlik) : kimlik;
+  kutu.textContent = metin;
+  kutu.classList.toggle("hata", hata);
+}
+
+function ayarlarCiz() {
+  $("ayar-kullanici").value = kullaniciAdi();
+  for (const anahtar of Object.keys(VARSAYILAN_BOYLAR)) $("ayar-" + anahtar).value = yaziya(boyAyari(anahtar));
+  $("ayar-takili-gun").value = takiliGun();
+  $("ayar-yoksay-sayi").textContent = `Yoksayılan uyarı: ${depoOku(DEPO_YOKSAY, []).length}`;
+  $("ayar-acilis").checked = ayar("acilis_animasyonu") !== false;
+  $("ayar-surum").textContent = `Logvera ${SURUM}`;
+  for (const kart of document.querySelectorAll("[data-makine-listesi]")) makineListesiniCiz(kart);
+}
+
+function ayarlariAc() {
+  katmaniKapat("katman-kuyular");
+  for (const mesaj of document.querySelectorAll("#katman-ayarlar .ayar-mesaj")) ayarMesaji(mesaj, "");
+  ayarlarCiz();
+  katmaniAc("katman-ayarlar");
+  $("katman-ayarlar").querySelector(".katman-govde").scrollTop = 0;
+}
+
+function ayarlariKapat() {
+  katmaniKapat("katman-ayarlar");
+  if (!$("katman-ana").hidden) anaSayfayiCiz();  // ad, eşik, makine listesi Ana Sayfa'ya yansısın
+}
+
+function kullaniciAdiniKaydet() {
+  const ad = adTemizle($("ayar-kullanici").value);
+  ayarYaz("kullanici_adi", ad);
+  $("ayar-kullanici").value = ad;
+  ayarMesaji("ayar-kullanici-mesaj", ad ? `Kaydedildi: Hoş Geldin, ${ad}` : "Kaydedildi: ad gösterilmeyecek.");
+}
+
+// bilgisayardaki gibi: 0–10 m arası, SPT ile UD farklı; kayıtlı manevralar değişmez, öneri yeni boylarla yenilenir
+function boylariKaydet(sifirla = false) {
+  const degerler = {};
+  for (const anahtar of Object.keys(VARSAYILAN_BOYLAR)) {
+    const sayi = sifirla ? VARSAYILAN_BOYLAR[anahtar] : sayiya($("ayar-" + anahtar).value);
+    if (sayi === null || !(r2(sayi) > 0 && r2(sayi) <= 10)) {
+      $("ayar-" + anahtar).focus();
+      return ayarMesaji("ayar-boy-mesaj", "Boylar 0 ile 10 m arasında bir sayı olmalı (ör. 1,50).", true);
+    }
+    degerler[anahtar] = r2(sayi);
+  }
+  if (degerler.spt_boyu === degerler.ud_boyu) return ayarMesaji("ayar-boy-mesaj", "SPT ve UD boyları farklı olmalı; yoksa numune tipi ayırt edilemez.", true);
+  for (const [anahtar, deger] of Object.entries(degerler)) ayarYaz(anahtar, deger);
+  oneriyiHesapla();
+  manevraCiz();
+  ayarlarCiz();
+  ayarMesaji("ayar-boy-mesaj", sifirla ? "Varsayılan boylar: 1,50 / 0,45 / 0,50" : "Kaydedildi. Bundan sonra eklenen manevralarda geçerli.");
+}
+
+function makineListesiniCiz(kart) {
+  const anahtar = kart.dataset.makineListesi, kap = kart.querySelector(".ayar-makineler");
+  kap.textContent = "";
+  const liste = makineListesi(anahtar);
+  if (!liste.length) kap.appendChild(yeniOge("p", "aciklama", "Liste boş."));
+  for (const ad of liste) {
+    const satir = yeniOge("div", "ayar-makine");
+    const kaldir = yeniOge("button", "kucuk", "Kaldır");
+    kaldir.onclick = () => makineyiKaldir(kart, ad);
+    satir.append(yeniOge("span", "", ad), kaldir);
+    kap.appendChild(satir);
+  }
+}
+
+function makineListesiDegisti() {
+  makineSecenekleriniDoldur();
+  if (!$("katman-makine").hidden) makineCiz();
+}
+
+function makineyiEkle(kart) {
+  const anahtar = kart.dataset.makineListesi, kutu = kart.querySelector("input"), mesaj = kart.querySelector(".ayar-mesaj");
+  const ad = adTemizle(kutu.value).toLocaleUpperCase("tr-TR");
+  if (!ad) return ayarMesaji(mesaj, "Makine adını yazın.", true);
+  const mevcut = makineListesi(anahtar);
+  if (mevcut.includes(ad)) return ayarMesaji(mesaj, `${ad} zaten listede.`, true);
+  ayarYaz(anahtar, [...mevcut, ad]);
+  kutu.value = "";
+  makineListesiniCiz(kart);
+  makineListesiDegisti();
+  ayarMesaji(mesaj, `${ad} eklendi.`);
+}
+
+async function makineyiKaldir(kart, ad) {
+  const anahtar = kart.dataset.makineListesi, mesaj = kart.querySelector(".ayar-mesaj"), mevcut = makineListesi(anahtar);
+  if (AYAR_MAKINE_LISTELERI[anahtar].enAzBir && mevcut.length <= 1) return ayarMesaji(mesaj, "Listede en az bir makine kalmalı.", true);
+  if (!(await sor("Makineyi Kaldır", `${ad} listeden kaldırılsın mı?\nKayıtlı metrajlar silinmez.`, [["Kaldır", true, true], ["Vazgeç", false]]))) return;
+  ayarYaz(anahtar, mevcut.filter((m) => m !== ad));
+  makineListesiniCiz(kart);
+  makineListesiDegisti();
+  ayarMesaji(mesaj, `${ad} kaldırıldı.`);
+}
+
+function takiliGunuKaydet() {
+  const yazi = $("ayar-takili-gun").value.trim(), gun = Number(yazi);
+  if (!/^\d+$/.test(yazi) || gun < 1) return ayarMesaji("ayar-takili-mesaj", "1 ya da daha büyük bir tam sayı yazın (gün).", true);
+  ayarYaz("takili_gun", gun);
+  ayarMesaji("ayar-takili-mesaj", `Takılı kuyu eşiği: ${gun} gün`);
+}
+
+async function yoksayilanlariSifirla() {
+  const sayi = depoOku(DEPO_YOKSAY, []).length;
+  if (sayi && (await sor("Yoksayılan uyarılar", `Yoksaydığınız ${sayi} uyarı yeniden gösterilsin mi?`, [["Geri getir", true, true], ["Vazgeç", false]]))) {
+    depoYaz(DEPO_YOKSAY, []);
+  }
+  ayarlarCiz();
+}
+
+// ---- Proje düzeni: kuyular bilgisayardaki proje / klasörlere yerleşir (bilgisayar "Proje Düzeni - Bilgisayar.zip" yazar)
+// Eşleştirme kuyu adıyla yapılır (boşluk / tire / büyük-küçük harf farkı yok). Bilgisayarda olmayan kuyu, proje adı yazım
+// farkıyla eşleşen projeye ya da bilgisayarda tek proje varsa ona girer; klasörü korunur.
+function projeDuzeniPlani(duzen) {
+  const projeler = {};
+  for (const [proje, klasorler] of Object.entries(duzen?.projeler || {})) {
+    const ad = adTemizle(proje);
+    if (ad) projeler[ad] = [...new Set((Array.isArray(klasorler) ? klasorler : []).map(adTemizle).filter(Boolean))];
+  }
+  const puan = (yer) => (yer.proje ? 1 : 0) + (yer.klasor ? 1 : 0);
+  const yerler = new Map();  // aynı kuyunun birden çok dosyası varsa en ayrıntılı yeri (klasörlü > projeli > projesiz)
+  for (const k of Array.isArray(duzen?.kuyular) ? duzen.kuyular : []) {
+    const anahtar = adNormal(k?.kuyu), proje = adTemizle(k?.proje);
+    if (!anahtar) continue;
+    const yer = { proje, klasor: proje ? adTemizle(k?.klasor) : "" };
+    if (!yerler.has(anahtar) || puan(yer) > puan(yerler.get(anahtar))) yerler.set(anahtar, yer);
+  }
+  const projeAdlari_ = Object.keys(projeler), tekProje = projeAdlari_.length === 1 ? projeAdlari_[0] : null;
+  const degisiklikler = [], eslesmeyenler = [];
+  let eslesen = 0;
+  for (const [kimlik, kayit] of Object.entries(kuyular)) {
+    const v = kimlik === aktifKimlik ? veri : kayit?.veri;
+    const ad = adTemizle(v?.kuyu_bilgileri?.kuyu);
+    if (!v || (!ad && !kuyuIcerigiVar(v))) continue;
+    let yer = ad ? yerler.get(adNormal(ad)) : null;
+    const eslesti = !!yer;
+    if (eslesti) eslesen++;
+    else {
+      const proje = projeAdlari_.find((p) => adNormal(p) === adNormal(kuyuProjesi(v))) || tekProje;
+      const klasor = proje ? (ayniAd(projeler[proje], kuyuKlasoru(v)) || kuyuKlasoru(v)) : "";
+      const tasinir = !!proje && (proje !== kuyuProjesi(v) || klasor !== kuyuKlasoru(v));
+      eslesmeyenler.push({ ad: ad || "Adsız kuyu", proje, tasinir });
+      if (!proje) continue;
+      yer = { proje, klasor };
+    }
+    if (yer.proje !== kuyuProjesi(v) || yer.klasor !== kuyuKlasoru(v)) degisiklikler.push({ kimlik, ad, eslesti, ...yer });
+  }
+  return { projeler, degisiklikler, eslesmeyenler, eslesen };
+}
+
+function projeDuzeniniUygula(plan) {
+  for (const d of plan.degisiklikler) {
+    const bekliyordu = kayitBekliyor(kuyular[d.kimlik]);
+    kuyuKonumunuDegistir(d.kimlik, d.proje, d.klasor);
+    // bilgisayarda zaten bu yerde olan kuyu yeniden gönderilmek zorunda kalmasın; bilgisayarda olmayan "gönderilmedi" olur
+    if (d.eslesti && !bekliyordu) kuyular[d.kimlik].disaAktarim = kuyular[d.kimlik].guncelleme;
+  }
+  // proje listesi bilgisayardakiyle aynı olur; boş kalan eski projeler (ör. adı farklı yazılmış kopyalar) kalkar
+  projeKayitlari = Object.fromEntries(Object.entries(plan.projeler).map(([p, k]) => [p, [...k]]));
+  depoYaz(DEPO_PROJELER, projeKayitlari);
+  kuyulariYaz();
+  kuyuBilgileriniCiz();
+}
+
+async function projeDuzeniniAl(dosya) {
+  let duzen;
+  try {
+    const icerik = zipOku(await dosya.arrayBuffer())["logvera_proje_duzeni.json"];
+    if (!icerik) return hataGoster("Bu dosya bilgisayarın proje düzeni değil. OneDrive › Logvera klasöründeki \"Proje Düzeni - Bilgisayar.zip\" dosyasını seçin.");
+    duzen = JSON.parse(new TextDecoder().decode(icerik));
+  } catch (hata) {
+    return hataGoster("Dosya okunamadı: " + (hata?.message || hata));
+  }
+  const plan = projeDuzeniPlani(duzen);
+  const projeSayisi = Object.keys(plan.projeler).length;
+  if (!projeSayisi) return tamamSor("Proje Düzeni", "Bilgisayarda henüz proje yok.");
+  const klasorSayisi = Object.values(plan.projeler).reduce((t, k) => t + k.length, 0);
+  const eskiProjeler = projeAdlari().filter((p) => !(p in plan.projeler));
+  const satirlar = [`Bilgisayarda ${projeSayisi} proje, ${klasorSayisi} klasör var.`,
+    `${plan.eslesen} kuyu bilgisayardakiyle eşleşti; ${plan.degisiklikler.length} kuyunun yeri değişecek.`];
+  if (plan.eslesmeyenler.length) {
+    const adlar = plan.eslesmeyenler.slice(0, 6).map((k) => k.ad).join(", ") + (plan.eslesmeyenler.length > 6 ? " …" : "");
+    const tasinan = plan.eslesmeyenler.filter((k) => k.tasinir);
+    const nereye = !tasinan.length ? "" : tasinan.length === plan.eslesmeyenler.length && new Set(tasinan.map((k) => k.proje)).size === 1
+      ? ` "${tasinan[0].proje}" projesine konacak;` : ` ${tasinan.length} tanesi bilgisayardaki projeye konacak;`;
+    satirlar.push(`Bilgisayarda olmayan ${plan.eslesmeyenler.length} kuyu (${adlar}):${nereye} bilgisayara Kaydet ile gönderilebilir.`);
+  }
+  if (eskiProjeler.length) satirlar.push(`Telefondaki öteki projeler listeden kalkar: ${eskiProjeler.join(", ")}`);
+  if (!plan.degisiklikler.length && !eskiProjeler.length) {
+    projeDuzeniniUygula(plan);  // boş klasörler de gelsin
+    return tamamSor("Proje Düzeni", satirlar.join("\n") + "\nKuyular zaten bilgisayardaki gibi.");
+  }
+  if (!(await sor("Proje Düzeni", satirlar.join("\n"), [["Uygula", true, true], ["Vazgeç", false]]))) return;
+  projeDuzeniniUygula(plan);
+  durumYaz(`Proje düzeni uygulandı: ${plan.degisiklikler.length} kuyu yerleşti`);
+  tamamSor("Proje Düzeni", `Uygulandı. Telefonda artık ${projeAdlari().length} proje var.`);
+}
+
+function ayarlarBagla() {
+  $("menu-ayarlar").onclick = ayarlariAc;
+  $("ana-ayarlar").onclick = ayarlariAc;
+  $("ayarlar-kapat").onclick = ayarlariKapat;
+  $("ayar-kullanici-kaydet").onclick = kullaniciAdiniKaydet;
+  $("ayar-kullanici").addEventListener("keydown", (olay) => { if (olay.key === "Enter") kullaniciAdiniKaydet(); });
+  $("ayar-boy-kaydet").onclick = () => boylariKaydet();
+  $("ayar-boy-sifirla").onclick = () => boylariKaydet(true);
+  $("ayar-ud_boyu").addEventListener("keydown", (olay) => { if (olay.key === "Enter") boylariKaydet(); });
+  for (const kart of document.querySelectorAll("[data-makine-listesi]")) {
+    kart.querySelector("button.ana").onclick = () => makineyiEkle(kart);
+    kart.querySelector("input").addEventListener("keydown", (olay) => { if (olay.key === "Enter") makineyiEkle(kart); });
+  }
+  $("ayar-takili-kaydet").onclick = takiliGunuKaydet;
+  $("ayar-takili-gun").addEventListener("keydown", (olay) => { if (olay.key === "Enter") takiliGunuKaydet(); });
+  $("ayar-yoksay-sifirla").onclick = yoksayilanlariSifirla;
+  $("ayar-acilis").onchange = () => ayarYaz("acilis_animasyonu", $("ayar-acilis").checked);
+  $("ayar-proje-duzeni").onchange = (olay) => { const dosya = olay.target.files[0]; olay.target.value = ""; if (dosya) projeDuzeniniAl(dosya); };
 }
 
 // ---------- Başlangıç ----------
@@ -5034,10 +5306,11 @@ function baglantilariKur() {
   dokunmalariBagla();
   karotBagla();
   anaSayfaBagla();
+  ayarlarBagla();
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v61";
+const SURUM = "v62";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
