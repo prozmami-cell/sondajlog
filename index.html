@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Logvera</title>
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#08101F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Logvera">
 <link rel="apple-touch-icon" href="simge-180.png">
 <link rel="icon" href="simge-192.png">
@@ -62,7 +62,7 @@
 <header class="ust">
   <button class="ikon" id="dugme-kuyular" aria-label="Kuyular"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <div class="ust-baslik">
-    <div class="marka"><img src="logo-baslik.png" alt="Logvera"></div>
+    <button class="marka" id="dugme-ana" aria-label="Ana Sayfa"><img src="logo-baslik-koyu.png" alt="Logvera"></button>
     <div class="alt-yazi" id="ust-kuyu">Yeni kuyu</div>
   </div>
   <button class="ust-kaydet" id="dugme-paylas" aria-label="OneDrive'a kaydet"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg>Kaydet<span class="kaydet-isareti" id="kaydet-isareti" hidden></span></button>
@@ -312,8 +312,72 @@
   </div>
 </nav>
 
+<!-- ANA SAYFA (açılış ekranı; ☰ › Ana Sayfa ya da üstteki logo ile de açılır) -->
+<div class="katman koyu-cam" id="katman-ana" hidden>
+  <div class="katman-ust ana-ust">
+    <button class="ikon" id="ana-menu" aria-label="Kuyular"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="ust-baslik"><div class="marka"><img src="logo-baslik-koyu.png" alt="Logvera"></div></div>
+    <button class="ust-kaydet" id="ana-yeni"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Yeni Kuyu</button>
+  </div>
+  <div class="katman-govde ana-govde" id="ana-govde">
+    <div class="ana-selam">
+      <h1>Hoş Geldin</h1>
+      <div id="ana-tarih"></div>
+    </div>
+    <button class="genis ana-devam" id="ana-devam"></button>
+    <div class="ana-arama">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="ana-ara" type="search" autocomplete="off" enterkeyhint="go" placeholder="Kuyu, proje, makine ara…">
+    </div>
+    <div class="cam-kart ana-sonuclar" id="ana-arama-sonuc" hidden></div>
+    <div class="ana-ozet" id="ana-ozet"></div>
+
+    <section class="cam-kart" id="ana-kontrol">
+      <div class="cam-baslik">
+        <h2>Kontrol Edilmesi Gerekenler <span class="rozet" id="ana-kontrol-sayi" hidden></span></h2>
+      </div>
+      <div class="hap-satiri" id="ana-kontrol-filtre">
+        <button data-filtre="tum">Tümü</button>
+        <button data-filtre="derinlik">Derinlik</button>
+        <button data-filtre="diger">Diğer</button>
+      </div>
+      <div id="ana-kontrol-liste"></div>
+      <button class="metin ana-geri-getir" id="ana-yoksay-sifirla" hidden></button>
+    </section>
+
+    <section class="cam-kart" id="ana-proje">
+      <div class="cam-baslik"><h2>Proje İlerlemesi</h2></div>
+      <select id="ana-proje-secim" aria-label="Proje"></select>
+      <div class="proje-ilerleme">
+        <svg class="halka" viewBox="0 0 120 120" id="ana-halka"></svg>
+        <div class="halka-lejant" id="ana-lejant"></div>
+      </div>
+      <div class="cam-alt" id="ana-proje-alt"></div>
+    </section>
+
+    <section class="cam-kart" id="ana-akis">
+      <div class="cam-baslik">
+        <h2 id="ana-akis-baslik">Canlı Akış</h2>
+        <div class="hap-satiri" id="ana-akis-sekme">
+          <button data-sekme="akis">Canlı Akış</button>
+          <button data-sekme="makine">Makine Durumu</button>
+        </div>
+      </div>
+      <div id="ana-akis-liste"></div>
+    </section>
+
+    <section class="cam-kart" id="ana-son">
+      <div class="cam-baslik">
+        <h2>Son Kaydedilen Kuyular</h2>
+        <button class="kucuk" id="ana-tumu">Tümünü Gör</button>
+      </div>
+      <div id="ana-son-liste"></div>
+    </section>
+  </div>
+</div>
+
 <!-- KUYULAR -->
-<div class="katman" id="katman-kuyular" hidden>
+<div class="katman koyu-cam" id="katman-kuyular" hidden>
   <div class="katman-ust">
     <button class="metin" id="kuyular-geri">Kapat</button>
     <div class="katman-baslik" id="kuyular-baslik">Kuyular</div>
@@ -321,6 +385,7 @@
   </div>
   <div class="katman-govde">
     <div class="menu-sayfalar" id="kuyular-menu">
+      <button id="menu-ana"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/></svg>Ana Sayfa<span class="menu-not"></span></button>
       <button id="menu-makine"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Makine Metrajı<span class="menu-not" id="menu-makine-not"></span></button>
       <button id="menu-fotolar"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Kuyu Fotoğrafları<span class="menu-not" id="menu-fotolar-not"></span></button>
     </div>

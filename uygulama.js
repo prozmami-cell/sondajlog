@@ -1423,6 +1423,7 @@ async function dosyadanAc(dosya) {
     tcrGirisiniTemizle();
     hepsiniCiz();
     katmaniKapat("katman-kuyular");
+    katmaniKapat("katman-ana");
     durumYaz("Açıldı: " + dosya.name);
   } catch (hata) {
     kuyuAc(aktifKimlik);
@@ -1625,7 +1626,7 @@ function kuyulariCiz() {
     const alt = Object.assign(document.createElement("small"), { textContent: `${son ? son[1] + " m" : "boş"} · ${tarih}` });
     if (kayitBekliyor(kayit)) alt.appendChild(Object.assign(document.createElement("span"), { className: "gonderilmedi", textContent: " · gönderilmedi" }));
     bilgi.appendChild(alt);
-    bilgi.onclick = () => { kuyuAc(kimlik); katmaniKapat("katman-kuyular"); };
+    bilgi.onclick = () => { kuyuAc(kimlik); katmaniKapat("katman-kuyular"); katmaniKapat("katman-ana"); };
     const tasi = Object.assign(document.createElement("button"), { className: "kucuk", textContent: "Taşı" });
     tasi.onclick = () => kuyuTasi(kimlik);
     const sil = Object.assign(document.createElement("button"), { className: "kucuk", textContent: "Sil" });
@@ -1671,6 +1672,7 @@ function buradaYeniKuyu() {
     kuyuBilgileriniCiz();
   }
   katmaniKapat("katman-kuyular");
+  katmaniKapat("katman-ana");
   sekmeSec("manevra");
   $("kuyu-karti").open = true;
   $("kuyu-kuyu").focus();
@@ -4439,6 +4441,479 @@ function karotBagla() {
   karotSeritBagla();
 }
 
+// ---------- Ana Sayfa ----------
+// Bilgisayardaki Ana Sayfa'nın telefondaki karşılığı; yalnızca bu telefondaki kuyulardan hesaplanır. Durum, günlük metraj
+// ve kontrol kuralları program.py ile aynıdır (panel_verisi, kuyu_durumu, kontrol_tara). Uygulama bununla açılır.
+const DEPO_ANA = "sondajlog.anaSayfa";                  // {proje, sekme, filtre}
+const DEPO_YOKSAY = "sondajlog.yoksayilanUyarilar";     // ["kimlik|tür|detay", ...]
+const DEPO_TAMAMLANAN = "sondajlog.tamamlanmaAnlari";   // {kimlik: an}: bitiş tarihinin yazıldığı an (Canlı Akış)
+const TUM_PROJELER = "Tüm projeler";
+const TAKILI_GUN = 30;  // bilgisayardaki varsayılan "takılı kuyu" eşiği
+const BITIS_EKSIK = "Bitiş tarihi eksik";
+const DURUMLAR = ["Planlanan", "Devam Ediyor", "Tamamlandı"];
+const DURUM_SINIFI = { "Planlanan": "planlanan", "Devam Ediyor": "devam", "Tamamlandı": "tamam", [BITIS_EKSIK]: "eksik" };
+const DURUM_RENGI = { "Tamamlandı": "#34D399", "Devam Ediyor": "#4F95FF", [BITIS_EKSIK]: "#FBBF24", "Planlanan": "#64748B" };
+const GUN_ADLARI = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+const KONTROL_TURLERI = { bosluk: ["derinlik", "kirmizi"], cakisma: ["derinlik", "kirmizi"], takili: ["diger", "turuncu"],
+  makine: ["diger", "turuncu"], foto: ["diger", "turuncu"], tarih: ["diger", "turuncu"] };
+const AKIS_GOSTER = 50;
+let anaSon = null;            // son hesap: {bugun, liste, kartlar}
+let fotoluKimlikler = null;   // fotoğrafı olan kuyuların kimlikleri (Ana Sayfa açılınca IndexedDB'den)
+
+const anaAyar = () => ({ proje: TUM_PROJELER, sekme: "akis", filtre: "tum", ...depoOku(DEPO_ANA, {}) });
+const anaAyarYaz = (degisiklik) => depoYaz(DEPO_ANA, { ...anaAyar(), ...degisiklik });
+const yeniOge = (etiket, sinif = "", metin = "") => Object.assign(document.createElement(etiket), { className: sinif, textContent: metin });
+
+// eşleştirme için ad: boşluk, tire, alt çizgi atılır, küçük harf (Türkçe İ / I dahil)
+const adNormal = (ad) => String(ad ?? "").replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase().replace(/[\s\-‐‑‒–—_]+/g, "");
+// arama: "SK-134+660" ile "sk134660" aynı; Türkçe harf farkı da yok
+const TURKCE_SADE = { ı: "i", ş: "s", ç: "c", ğ: "g", ö: "o", ü: "u", â: "a", î: "i", û: "u" };
+const aramaNormal = (yazi) => String(yazi ?? "").replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase()
+  .replace(/[ışçğöüâîû]/g, (harf) => TURKCE_SADE[harf]).replace(/[\s\-‐‑‒–—_.+/,]+/g, "");
+
+const iki = (n) => String(n).padStart(2, "0");
+const gunBasi = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate());
+const gunAnahtari = (t) => `${t.getFullYear()}-${iki(t.getMonth() + 1)}-${iki(t.getDate())}`;
+const anahtarGunu = (a) => { const [y, m, g] = a.split("-").map(Number); return new Date(y, m - 1, g); };
+const gunFarki = (a, b) => Math.round((gunBasi(a) - gunBasi(b)) / 86400000);
+const trSayi = (sayi, ondalik = 2) => sayi.toLocaleString("tr-TR", { minimumFractionDigits: ondalik, maximumFractionDigits: ondalik });
+const trMetraj = (sayi) => `${trSayi(sayi)} m`;
+
+// "gg/aa/yyyy" (nokta, tire, boşluk da olur) -> o günün yerel gece yarısı; geçersizse null
+function gunTarihi(yazi) {
+  const p = String(yazi || "").trim().split(/[./\-\s]+/).filter(Boolean);
+  if (p.length !== 3 || p.some((x) => !/^\d+$/.test(x))) return null;
+  let [gun, ay, yil] = p.map(Number);
+  if (yil < 100) yil += 2000;
+  const t = new Date(yil, ay - 1, gun);
+  return t.getFullYear() === yil && t.getMonth() === ay - 1 && t.getDate() === gun ? t : null;
+}
+
+// "2026-12-02T14:05:00" (yerel saat) -> Date; yoksa null
+function anZamani(yazi) {
+  if (typeof yazi !== "string" || !yazi) return null;
+  const t = new Date(yazi);
+  return isNaN(t) ? null : t;
+}
+
+function anYazisi(t, bugun) {
+  const saat = `${iki(t.getHours())}:${iki(t.getMinutes())}`;
+  return gunFarki(t, bugun) === 0 ? saat : `${iki(t.getDate())}.${iki(t.getMonth() + 1)} ${saat}`;
+}
+
+// kuyunun telefonda oluşturulduğu an: kimliğin başı Date.now() (yeniKimlik)
+function kimlikZamani(kimlik) {
+  const ms = parseInt(String(kimlik).slice(0, -4), 36);
+  return ms > Date.UTC(2024, 0, 1) && ms < Date.now() + 86400000 ? new Date(ms) : null;
+}
+
+// Makine Metrajı'ndan: {normal kuyu adı: makine} (en son başlayan kayıt) ve şu an çalışan (bitişi boş) makineler
+function makineKayitOzeti(bugun) {
+  const kuyuMakinesi = {}, siralar = {}, devamEden = new Set();
+  for (const k of makineVerisi().kayitlar) {
+    const makine = String(k.makine || "").trim();
+    if (!makine) continue;
+    const baslama = gunTarihi(k.baslama), bitis = String(k.bitis || "").trim(), anahtar = adNormal(k.kuyu);
+    const sira = baslama ? baslama.getTime() : -Infinity;
+    if (anahtar && !(anahtar in siralar && sira < siralar[anahtar])) { kuyuMakinesi[anahtar] = makine; siralar[anahtar] = sira; }
+    if ((!bitis || adNormal(bitis) === adNormal(DEVAM_EDIYOR)) && (!baslama || baslama <= bugun)) devamEden.add(adNormal(makine));
+  }
+  return { kuyuMakinesi, devamEden };
+}
+
+// her kuyu: durum, metraj, günlük metraj ({gün: [kesin, yaklaşık]}), makine, son kayıt anı
+function anaKuyulari(bugun) {
+  const { kuyuMakinesi } = makineKayitOzeti(bugun);
+  const sonuc = [];
+  for (const [kimlik, kayit] of Object.entries(kuyular)) {
+    const v = kimlik === aktifKimlik ? veri : kayit?.veri;
+    if (!v) continue;
+    const bilgi = kuyuBilgileriniDuzenle(v.kuyu_bilgileri), ad = adTemizle(bilgi.kuyu);
+    if (!ad && !kuyuIcerigiVar(v)) continue;  // hiçbir şey yazılmamış "Yeni kuyu" sayılmaz
+    const zamanlar = Array.isArray(v.manevra_zamanlari) ? v.manevra_zamanlari : [];
+    const manevralar = [];
+    (v.manevralar || []).forEach((m, sira) => {
+      const bas = Array.isArray(m) ? sayiya(m[0]) : null, bit = Array.isArray(m) ? sayiya(m[1]) : null;
+      if (bas !== null && bit !== null) manevralar.push({ bas, bit, an: anZamani(zamanlar[sira]), sira });
+    });
+    const gunluk = {};
+    let damgasiz = 0, sonEtkinlik = null;
+    for (const m of manevralar) {
+      const uzunluk = Math.max(0, r2(m.bit - m.bas));
+      if (!m.an) { damgasiz += uzunluk; continue; }
+      (gunluk[gunAnahtari(m.an)] ??= [0, 0])[0] += uzunluk;
+      if (!sonEtkinlik || m.an > sonEtkinlik) sonEtkinlik = m.an;
+    }
+    // saati olmayan (eski) metraj başlama–bitiş tarihleri arasına eşit paylaşılır; tarih eksikse günlüklere girmez
+    const baslama = gunTarihi(bilgi.baslama_tarihi), bitis = gunTarihi(bilgi.bitis_tarihi);
+    const ileriTarih = !!(bitis && bitis > bugun);  // büyük olasılıkla yazım hatası
+    let gunlugeGirmeyen = 0;
+    if (damgasiz > 0) {
+      const gunSayisi = baslama && bitis ? gunFarki(bitis, baslama) + 1 : 0;
+      if (!ileriTarih && gunSayisi >= 1 && gunSayisi <= 400) {
+        for (let i = 0; i < gunSayisi; i++) {
+          const gun = new Date(baslama.getFullYear(), baslama.getMonth(), baslama.getDate() + i);
+          (gunluk[gunAnahtari(gun)] ??= [0, 0])[1] += damgasiz / gunSayisi;
+        }
+      } else gunlugeGirmeyen = damgasiz;
+    }
+    const kayitAn = anZamani(v.kayit_zamani) || new Date(kayit.guncelleme || 0);
+    sonEtkinlik ??= kayitAn;
+    const sessizGun = gunFarki(bugun, sonEtkinlik);
+    const durum = DURUMLAR.find((d) => adNormal(d) === adNormal(bilgi.durum))
+      || (!manevralar.length ? "Planlanan" : String(bilgi.bitis_tarihi).trim() ? "Tamamlandı" : sessizGun >= TAKILI_GUN ? BITIS_EKSIK : "Devam Ediyor");
+    const ilk = manevralar[0], son = manevralar[manevralar.length - 1], gunler = Object.keys(gunluk).sort();
+    sonuc.push({
+      kimlik, ad: ad || "Adsız kuyu", proje: kuyuProjesi(v), klasor: kuyuKlasoru(v),
+      makine: adTemizle(bilgi.makine) || kuyuMakinesi[adNormal(ad)] || "", durum, manevralar, gunluk, gunlugeGirmeyen,
+      ileriTarih, bitisYazi: String(bilgi.bitis_tarihi).trim(), kayitAn, sessizGun,
+      baslamaGunu: baslama || (gunler.length ? anahtarGunu(gunler[0]) : null),
+      metraj: ilk ? r2(son.bit - ilk.bas) : 0, aralik: ilk ? `${yaziya(ilk.bas)} – ${yaziya(son.bit)} m` : "—",
+    });
+  }
+  return sonuc;
+}
+
+function anaHesapla() {
+  const bugun = gunBasi(new Date()), ayBasi = new Date(bugun.getFullYear(), bugun.getMonth(), 1);
+  const liste = anaKuyulari(bugun);
+  const buAyda = (gun) => !!gun && gun >= ayBasi && gun <= bugun;
+  const sayilar = {};
+  for (const k of liste) sayilar[k.durum] = (sayilar[k.durum] || 0) + 1;
+  const yeniBuAy = liste.filter((k) => buAyda(k.baslamaGunu)).length;
+  let ayKesin = 0, ayYaklasik = 0;
+  for (const k of liste) {
+    for (const [gun, [kesin, yaklasik]] of Object.entries(k.gunluk)) {
+      if (buAyda(anahtarGunu(gun))) { ayKesin += kesin; ayYaklasik += yaklasik; }
+    }
+  }
+  const eksik = sayilar[BITIS_EKSIK] || 0, ayToplam = ayKesin + ayYaklasik;
+  const kartlar = [
+    { ad: "Toplam Kuyu", deger: trSayi(liste.length, 0), alt: `+${yeniBuAy} bu ay`, iyi: yeniBuAy > 0 },
+    { ad: "Toplam Metraj", deger: trMetraj(liste.reduce((t, k) => t + k.metraj, 0)),
+      alt: `+${ayYaklasik ? "≈ " : ""}${trMetraj(ayToplam)} bu ay`, iyi: ayToplam > 0 },
+    { ad: "Devam Eden", deger: trSayi(sayilar["Devam Ediyor"] || 0, 0),
+      alt: eksik ? `bitiş tarihi eksik ${eksik} kuyu hariç` : "sürmekte olan kuyular" },
+    { ad: "Planlanan", deger: trSayi(sayilar["Planlanan"] || 0, 0), alt: "henüz manevra girilmemiş" },
+  ];
+  return { bugun, liste, kartlar };
+}
+
+function durumHapi(durum) {
+  return yeniOge("span", "durum-hapi " + (DURUM_SINIFI[durum] || ""), durum);
+}
+
+// tek satırlık liste ögesi: solda başlık + alt yazı, sağda isteğe bağlı öge; dokununca islem
+function camSatir(kap, baslik, alt, sag, islem, sinif = "") {
+  const satir = yeniOge("div", "cam-satir " + sinif);
+  const sol = yeniOge("div", "cam-satir-sol");
+  sol.append(yeniOge("b", "", baslik), yeniOge("small", "", alt));
+  satir.appendChild(sol);
+  if (sag) satir.appendChild(sag);
+  if (islem) satir.onclick = islem;
+  kap.appendChild(satir);
+  return satir;
+}
+
+function anaSayfayiCiz() {
+  anaSon = anaHesapla();
+  const b = anaSon.bugun;
+  $("ana-tarih").textContent = `${b.getDate()} ${AY_ADLARI[b.getMonth()]} ${b.getFullYear()}, ${GUN_ADLARI[b.getDay()]}`;
+  $("ana-devam").textContent = `Açık kuyu: ${veri.kuyu_bilgileri.kuyu || "Yeni kuyu"}  ›`;
+  const ozet = $("ana-ozet");
+  ozet.textContent = "";
+  for (const kart of anaSon.kartlar) {
+    const k = yeniOge("div", "cam-kart ozet-karti");
+    k.append(yeniOge("div", "ozet-ad", kart.ad), yeniOge("div", "ozet-deger", kart.deger), yeniOge("div", "ozet-alt" + (kart.iyi ? " iyi" : ""), kart.alt));
+    ozet.appendChild(k);
+  }
+  kontrolCiz();
+  projeCiz();
+  akisCiz();
+  sonKuyulariCiz();
+  aramaCiz();
+}
+
+function anaSayfayiAc() {
+  katmaniAc("katman-ana");
+  anaSayfayiCiz();
+  $("ana-govde").scrollTop = 0;
+  fotoluKuyular().then((kimlikler) => {
+    fotoluKimlikler = kimlikler;
+    if (!$("katman-ana").hidden) kontrolCiz();
+  }).catch(() => {});
+}
+
+// Ana Sayfa'dan bir kuyu açılır; sira verilirse Manevralar'da o satır gösterilir
+function anaKuyuAc(kimlik, sira = null) {
+  if (!kuyular[kimlik]) return;
+  if (kimlik !== aktifKimlik) kuyuAc(kimlik);
+  $("ana-ara").value = "";
+  katmaniKapat("katman-ana");
+  sekmeSec("manevra");
+  if (sira === null) return;
+  const satir = $("tablo-manevra").querySelectorAll(".satir:not(.baslik)")[sira];
+  if (!satir) return;
+  requestAnimationFrame(() => satir.scrollIntoView({ block: "center" }));
+  satir.classList.add("isaretli");
+  setTimeout(() => satir.classList.remove("isaretli"), 2600);
+}
+
+// fotoğrafı olan kuyuların kimlikleri (fotoğrafların kendisi okunmaz)
+async function fotoluKuyular() {
+  const db = await fotoDb();
+  return new Promise((coz) => {
+    const kimlikler = new Set();
+    const istek = db.transaction("fotolar").objectStore("fotolar").index("kuyu").openKeyCursor(null, "nextunique");
+    istek.onsuccess = () => {
+      const imlec = istek.result;
+      if (!imlec) return coz(kimlikler);
+      kimlikler.add(imlec.key);
+      imlec.continue();
+    };
+    istek.onerror = () => coz(null);
+  });
+}
+
+// ---- 1) Kontrol Edilmesi Gerekenler
+function kontrolUyarilari(liste) {
+  const yoksay = new Set(depoOku(DEPO_YOKSAY, []));
+  const uyarilar = [];
+  for (const k of liste) {
+    const ekle = (tur, aciklama, detay = "", sira = null) => {
+      const anahtar = `${k.kimlik}|${tur}|${detay}`;
+      if (yoksay.has(anahtar)) return;
+      const [grup, onem] = KONTROL_TURLERI[tur];
+      uyarilar.push({ tur, grup, onem, kuyu: k.ad, kimlik: k.kimlik, aciklama, sira, anahtar });
+    };
+    const m = k.manevralar;
+    for (let i = 1; i < m.length; i++) {
+      const oncekiBit = r2(m[i - 1].bit), bas = r2(m[i].bas), bit = r2(m[i].bit);
+      if (bas > oncekiBit) ekle("bosluk", `${yaziya(oncekiBit)}–${yaziya(bas)} m arası boş`, `${oncekiBit}-${bas}`, m[i].sira);
+      else if (bas < oncekiBit) ekle("cakisma", `${yaziya(bas)}–${yaziya(Math.min(oncekiBit, bit))} m iki kez girilmiş`, `${bas}-${oncekiBit}`, m[i].sira);
+    }
+    if (k.durum === BITIS_EKSIK) ekle("takili", `${k.sessizGun} gündür manevra yok, bitiş tarihi boş`);
+    if (m.length && k.durum !== "Planlanan" && !k.makine) ekle("makine", "Makine atanmamış");
+    if (k.ileriTarih) ekle("tarih", `Bitiş tarihi ileri bir tarih (${k.bitisYazi})`, k.bitisYazi);
+    if (k.durum === "Tamamlandı" && fotoluKimlikler && !fotoluKimlikler.has(k.kimlik)) ekle("foto", "Tamamlandı ama fotoğrafı yok");
+  }
+  return uyarilar.sort((a, b) => (a.onem !== "kirmizi") - (b.onem !== "kirmizi") || dogalSira(a.kuyu, b.kuyu) || (a.sira ?? 0) - (b.sira ?? 0));
+}
+
+async function uyariyiYoksay(uyari) {
+  const cevap = await sor("Uyarıyı yoksay", `${uyari.kuyu} · ${uyari.aciklama}\nBu kuyu için bir daha gösterilmesin mi?`,
+    [["Yoksay", true, true], ["Vazgeç", false]]);
+  if (!cevap) return;
+  const liste = depoOku(DEPO_YOKSAY, []);
+  if (!liste.includes(uyari.anahtar)) depoYaz(DEPO_YOKSAY, [...liste, uyari.anahtar]);
+  kontrolCiz();
+}
+
+function kontrolCiz() {
+  if (!anaSon) return;
+  const tum = kontrolUyarilari(anaSon.liste), filtre = anaAyar().filtre;
+  const gosterilen = filtre === "tum" ? tum : tum.filter((u) => u.grup === filtre);
+  $("ana-kontrol-sayi").hidden = !tum.length;
+  $("ana-kontrol-sayi").textContent = tum.length;
+  for (const dugme of $("ana-kontrol-filtre").children) {
+    const sayi = dugme.dataset.filtre === "tum" ? tum.length : tum.filter((u) => u.grup === dugme.dataset.filtre).length;
+    dugme.classList.toggle("secili", dugme.dataset.filtre === filtre);
+    dugme.textContent = `${{ tum: "Tümü", derinlik: "Derinlik", diger: "Diğer" }[dugme.dataset.filtre]}${sayi ? " " + sayi : ""}`;
+  }
+  const kap = $("ana-kontrol-liste");
+  kap.textContent = "";
+  if (!gosterilen.length) kap.appendChild(yeniOge("p", "cam-bos", tum.length ? "Bu grupta uyarı yok." : "Kontrol edilecek bir şey yok ✓"));
+  for (const uyari of gosterilen) {
+    const satir = yeniOge("div", "uyari-satir");
+    satir.append(yeniOge("span", "uyari-isaret " + uyari.onem, "!"), yeniOge("b", "", uyari.kuyu), yeniOge("span", "uyari-metin", uyari.aciklama));
+    const yoksay = yeniOge("button", "uyari-yoksay", "✕");
+    yoksay.setAttribute("aria-label", "Yoksay");
+    yoksay.onclick = (olay) => { olay.stopPropagation(); uyariyiYoksay(uyari); };
+    satir.appendChild(yoksay);
+    satir.onclick = () => anaKuyuAc(uyari.kimlik, uyari.sira);
+    kap.appendChild(satir);
+  }
+  const yoksayilan = depoOku(DEPO_YOKSAY, []).length;
+  $("ana-yoksay-sifirla").hidden = !yoksayilan;
+  $("ana-yoksay-sifirla").textContent = `Yoksayılan ${yoksayilan} uyarıyı geri getir`;
+}
+
+// ---- 2) Proje İlerlemesi
+function projeCiz() {
+  const liste = anaSon.liste;
+  const projeler = [...new Set(liste.map((k) => k.proje).filter(Boolean))].sort(dogalSira);
+  let secili = anaAyar().proje;
+  if (secili !== TUM_PROJELER && !projeler.includes(secili)) secili = TUM_PROJELER;
+  const secim = $("ana-proje-secim");
+  secim.textContent = "";
+  for (const ad of [TUM_PROJELER, ...projeler]) secim.appendChild(new Option(ad, ad, false, ad === secili));
+  const secilen = liste.filter((k) => secili === TUM_PROJELER || k.proje === secili);
+  const sayilar = {};
+  for (const k of secilen) sayilar[k.durum] = (sayilar[k.durum] || 0) + 1;
+  const sira = ["Tamamlandı", "Devam Ediyor", BITIS_EKSIK, "Planlanan"];
+  const r = 48, cevre = 2 * Math.PI * r;
+  let halka = `<circle cx="60" cy="60" r="${r}" class="halka-iz"/>`, kayma = 0;
+  for (const durum of sira) {
+    const pay = secilen.length ? (sayilar[durum] || 0) / secilen.length : 0;
+    if (!pay) continue;
+    const boy = pay * cevre;
+    halka += `<circle cx="60" cy="60" r="${r}" stroke="${DURUM_RENGI[durum]}" stroke-dasharray="${boy.toFixed(2)} ${(cevre - boy).toFixed(2)}" stroke-dashoffset="${(-kayma).toFixed(2)}"/>`;
+    kayma += boy;
+  }
+  const oran = secilen.length ? (sayilar["Tamamlandı"] || 0) / secilen.length : 0;
+  halka += `<text x="60" y="58" class="halka-oran">${secilen.length ? "%" + trSayi(oran * 100, 1) : "—"}</text><text x="60" y="76" class="halka-alt">tamamlandı</text>`;
+  $("ana-halka").innerHTML = halka;
+  const lejant = $("ana-lejant");
+  lejant.textContent = "";
+  for (const durum of sira) {
+    const satir = yeniOge("div", "lejant-satir");
+    const nokta = yeniOge("span", "lejant-nokta");
+    nokta.style.background = DURUM_RENGI[durum];
+    satir.append(nokta, yeniOge("span", "", durum), yeniOge("b", "", String(sayilar[durum] || 0)));
+    lejant.appendChild(satir);
+  }
+  $("ana-proje-alt").textContent = `${secilen.length} kuyu · ${trMetraj(secilen.reduce((t, k) => t + k.metraj, 0))}`;
+}
+
+// ---- 3) Canlı Akış | Makine Durumu
+// Akış, kuyulardaki saatli manevralardan kurulur: art arda girilen manevralar (aynı gün, 2 saat içinde) tek satır.
+function akisOlaylari(liste) {
+  const olaylar = [], tamamlanan = depoOku(DEPO_TAMAMLANAN, {});
+  for (const k of liste) {
+    let grup = null;
+    const kapat = () => {
+      if (grup) olaylar.push({ an: grup.an, kimlik: k.kimlik, kuyu: k.ad, metin: `${yaziya(grup.bas)}–${yaziya(grup.bit)} m eklendi` });
+      grup = null;
+    };
+    for (const m of k.manevralar) {
+      if (!m.an) { kapat(); continue; }
+      if (grup && r2(m.bas) === r2(grup.bit) && Math.abs(m.an - grup.an) <= 2 * 3600000 && gunAnahtari(m.an) === gunAnahtari(grup.an)) {
+        grup.bit = m.bit;
+        if (m.an > grup.an) grup.an = m.an;
+        continue;
+      }
+      kapat();
+      grup = { bas: m.bas, bit: m.bit, an: m.an };
+    }
+    kapat();
+    // bu telefonda açılan kuyu (dosyadan açılan eski kuyunun açılış anı "oluşturuldu" sayılmaz)
+    const olusma = kimlikZamani(k.kimlik), ilkAn = k.manevralar.find((m) => m.an)?.an;
+    if (olusma && (!ilkAn || olusma <= ilkAn)) olaylar.push({ an: olusma, kimlik: k.kimlik, kuyu: k.ad, metin: "kuyu oluşturuldu", once: true });
+    const bitti = anZamani(tamamlanan[k.kimlik]);
+    if (bitti && k.bitisYazi) olaylar.push({ an: bitti, kimlik: k.kimlik, kuyu: k.ad, metin: "tamamlandı", tamam: true });
+  }
+  return olaylar.sort((a, b) => b.an - a.an || (a.once ? 1 : 0) - (b.once ? 1 : 0)).slice(0, AKIS_GOSTER);
+}
+
+function makineDurumlari(liste, bugun) {
+  const { devamEden } = makineKayitOzeti(bugun), anahtar = gunAnahtari(bugun);
+  const adlar = new Map();
+  for (const ad of [...MAKINELER, ...liste.map((k) => k.makine)]) if (ad && !adlar.has(adNormal(ad))) adlar.set(adNormal(ad), ad);
+  return [...adlar].map(([normal, ad]) => {
+    const kuyulari = liste.filter((k) => adNormal(k.makine) === normal);
+    let kesin = 0, yaklasik = 0;
+    for (const k of kuyulari) { kesin += k.gunluk[anahtar]?.[0] || 0; yaklasik += k.gunluk[anahtar]?.[1] || 0; }
+    const suren = kuyulari.filter((k) => k.durum === "Devam Ediyor").map((k) => k.ad);
+    return { ad, calisiyor: devamEden.has(normal) || suren.length > 0, kuyular: suren,
+      bugun: `bugün ${yaklasik ? "≈ " : ""}${trMetraj(kesin + yaklasik)}` };
+  });
+}
+
+function akisCiz() {
+  const sekme = anaAyar().sekme === "makine" ? "makine" : "akis";
+  for (const dugme of $("ana-akis-sekme").children) dugme.classList.toggle("secili", dugme.dataset.sekme === sekme);
+  $("ana-akis-baslik").textContent = sekme === "akis" ? "Canlı Akış" : "Makine Durumu";
+  const kap = $("ana-akis-liste");
+  kap.textContent = "";
+  if (sekme === "makine") {
+    for (const m of makineDurumlari(anaSon.liste, anaSon.bugun)) {
+      const sag = yeniOge("span", "makine-isik " + (m.calisiyor ? "calisiyor" : ""), m.calisiyor ? "Çalışıyor" : "Boşta");
+      camSatir(kap, m.ad, [m.kuyular.join(", "), m.bugun].filter(Boolean).join(" · "), sag, null);
+    }
+    return;
+  }
+  const olaylar = akisOlaylari(anaSon.liste);
+  if (!olaylar.length) kap.appendChild(yeniOge("p", "cam-bos", "Henüz kayıt yok. Manevra girdikçe burada görünür."));
+  for (const olay of olaylar) {
+    const satir = yeniOge("div", "akis-satir" + (olay.tamam ? " tamam" : ""));
+    satir.append(yeniOge("span", "akis-saat", anYazisi(olay.an, anaSon.bugun)), yeniOge("b", "", olay.kuyu), yeniOge("span", "akis-metin", olay.metin));
+    satir.onclick = () => anaKuyuAc(olay.kimlik);
+    kap.appendChild(satir);
+  }
+}
+
+// ---- 4) Son Kaydedilen Kuyular
+function sonKuyulariCiz() {
+  const kap = $("ana-son-liste");
+  kap.textContent = "";
+  const sirali = [...anaSon.liste].sort((a, b) => b.kayitAn - a.kayitAn).slice(0, 8);
+  if (!sirali.length) kap.appendChild(yeniOge("p", "cam-bos", "Henüz kuyu yok. \"Yeni Kuyu\" ile başlayın."));
+  for (const k of sirali) {
+    const t = k.kayitAn;
+    const tarih = `${iki(t.getDate())}.${iki(t.getMonth() + 1)}.${t.getFullYear()} ${iki(t.getHours())}:${iki(t.getMinutes())}`;
+    camSatir(kap, k.ad, `${k.aralik} · ${trMetraj(k.metraj)} · ${tarih}`, durumHapi(k.durum), () => anaKuyuAc(k.kimlik),
+      k.kimlik === aktifKimlik ? "aktif" : "");
+  }
+}
+
+// ---- Hızlı arama
+function aramaSonuclari(sorgu) {
+  const aranan = aramaNormal(sorgu);
+  if (!aranan || !anaSon) return null;
+  const puanli = [];
+  for (const k of anaSon.liste) {
+    const ad = aramaNormal(k.ad);
+    const puan = ad.startsWith(aranan) ? 0 : ad.includes(aranan) ? 1
+      : [k.proje, k.klasor, k.makine].some((x) => aramaNormal(x).includes(aranan)) ? 2 : -1;
+    if (puan >= 0) puanli.push([puan, k]);
+  }
+  return puanli.sort((a, b) => a[0] - b[0] || dogalSira(a[1].ad, b[1].ad)).slice(0, 8).map(([, k]) => k);
+}
+
+function aramaCiz() {
+  const kap = $("ana-arama-sonuc"), sonuclar = aramaSonuclari($("ana-ara").value);
+  kap.hidden = sonuclar === null;
+  kap.textContent = "";
+  if (!sonuclar) return;
+  if (!sonuclar.length) kap.appendChild(yeniOge("p", "cam-bos", "Bulunamadı"));
+  for (const k of sonuclar) {
+    const yer = [k.proje ? k.proje + (k.klasor ? " › " + k.klasor : "") : "Projesiz", k.makine].filter(Boolean).join(" · ");
+    camSatir(kap, k.ad, yer, durumHapi(k.durum), () => anaKuyuAc(k.kimlik));
+  }
+}
+
+// bitiş tarihi yazılınca an saklanır (Canlı Akış'ta "tamamlandı"); silinince kaldırılır
+function tamamlanmaAniniIsle() {
+  const anlar = depoOku(DEPO_TAMAMLANAN, {}), yazi = String(veri.kuyu_bilgileri.bitis_tarihi || "").trim();
+  if (gunTarihi(yazi) && !anlar[aktifKimlik]) anlar[aktifKimlik] = simdiYerel();
+  else if (!yazi && anlar[aktifKimlik]) delete anlar[aktifKimlik];
+  else return;
+  depoYaz(DEPO_TAMAMLANAN, anlar);
+}
+
+function anaSayfaBagla() {
+  $("dugme-ana").onclick = anaSayfayiAc;
+  $("menu-ana").onclick = () => { katmaniKapat("katman-kuyular"); anaSayfayiAc(); };
+  $("ana-menu").onclick = () => $("dugme-kuyular").click();
+  $("ana-tumu").onclick = () => $("dugme-kuyular").click();
+  $("ana-yeni").onclick = () => { kuyuYeri = { proje: null, klasor: "" }; buradaYeniKuyu(); };
+  $("ana-devam").onclick = () => katmaniKapat("katman-ana");
+  $("ana-ara").addEventListener("input", aramaCiz);
+  $("ana-ara").addEventListener("keydown", (olay) => {
+    if (olay.key !== "Enter") return;
+    const ilk = aramaSonuclari($("ana-ara").value)?.[0];
+    if (ilk) anaKuyuAc(ilk.kimlik);
+  });
+  $("ana-proje-secim").onchange = (olay) => { anaAyarYaz({ proje: olay.target.value }); projeCiz(); };
+  for (const dugme of $("ana-kontrol-filtre").children) dugme.onclick = () => { anaAyarYaz({ filtre: dugme.dataset.filtre }); kontrolCiz(); };
+  for (const dugme of $("ana-akis-sekme").children) dugme.onclick = () => { anaAyarYaz({ sekme: dugme.dataset.sekme }); akisCiz(); };
+  $("ana-yoksay-sifirla").onclick = async () => {
+    if (!(await sor("Yoksayılan uyarılar", "Yoksaydığınız uyarılar yeniden gösterilsin mi?", [["Geri getir", true, true], ["Vazgeç", false]]))) return;
+    depoYaz(DEPO_YOKSAY, []);
+    kontrolCiz();
+  };
+}
+
 // ---------- Başlangıç ----------
 function baglantilariKur() {
   for (const dugme of document.querySelectorAll(".sekmeler button")) dugme.onclick = () => sekmeSec(dugme.dataset.sekme);
@@ -4457,6 +4932,7 @@ function baglantilariKur() {
     $("kuyu-" + anahtar).addEventListener(anahtar === "durum" ? "change" : "input", (olay) => {
       if (anahtar.endsWith("_tarihi")) olay.target.value = tarihiBicimle(olay.target.value);
       veri.kuyu_bilgileri[anahtar] = olay.target.value;
+      if (anahtar === "bitis_tarihi") tamamlanmaAniniIsle();
       kaydet();
       numuneCiz(false);
       if (anahtar === "kuyu") {
@@ -4550,10 +5026,11 @@ function baglantilariKur() {
   $("dugme-tum").onclick = () => { gorunum.otomatik = false; tumFotograf(); };
   dokunmalariBagla();
   karotBagla();
+  anaSayfaBagla();
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v59";
+const SURUM = "v60";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
@@ -4585,6 +5062,7 @@ function baslat() {
   if (aktifKimlik && kuyular[aktifKimlik]) kuyuAc(aktifKimlik);
   else yeniKuyu();
   ozetiCiz();
+  anaSayfayiAc();  // uygulama Ana Sayfa ile açılır
   durumYaz(`Logvera ${SURUM}`);
   requestAnimationFrame(camiTasi);
   window.addEventListener("resize", camiTasi);
