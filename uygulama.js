@@ -1420,6 +1420,8 @@ async function dosyadanAc(dosya) {
     veri.birimler = (okunan.birimler || []).map((b) => [0, 1, 2].map((i) => String(b[i] ?? "")));
     aktifKimlik = yeniKimlik();
     kaydet();
+    kuyular[aktifKimlik].iceAktarildi = true;  // Ana Sayfa: açılış anı "kuyu oluşturuldu" sayılmaz
+    depoYaz(DEPO_KUYULAR, kuyular);
     tcrGirisiniTemizle();
     hepsiniCiz();
     katmaniKapat("katman-kuyular");
@@ -4457,6 +4459,9 @@ const GUN_ADLARI = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "C
 const KONTROL_TURLERI = { bosluk: ["derinlik", "kirmizi"], cakisma: ["derinlik", "kirmizi"], takili: ["diger", "turuncu"],
   makine: ["diger", "turuncu"], foto: ["diger", "turuncu"], tarih: ["diger", "turuncu"] };
 const AKIS_GOSTER = 50;
+// telefon v59'dan (bu an) beri girilen her manevra saatli: bundan sonra açılmış bir kuyuda saatsiz manevra varsa kuyu
+// dosyadan açılmıştır (iceAktarildi işareti v61'de geldi; öncesinde içe aktarılanlar bununla ayrılır)
+const SAATLI_MANEVRA_BASI = new Date(2026, 11, 2, 20, 0);
 let anaSon = null;            // son hesap: {bugun, liste, kartlar}
 let fotoluKimlikler = null;   // fotoğrafı olan kuyuların kimlikleri (Ana Sayfa açılınca IndexedDB'den)
 
@@ -4564,7 +4569,7 @@ function anaKuyulari(bugun) {
       || (!manevralar.length ? "Planlanan" : String(bilgi.bitis_tarihi).trim() ? "Tamamlandı" : sessizGun >= TAKILI_GUN ? BITIS_EKSIK : "Devam Ediyor");
     const ilk = manevralar[0], son = manevralar[manevralar.length - 1], gunler = Object.keys(gunluk).sort();
     sonuc.push({
-      kimlik, ad: ad || "Adsız kuyu", proje: kuyuProjesi(v), klasor: kuyuKlasoru(v),
+      kimlik, ad: ad || "Adsız kuyu", proje: kuyuProjesi(v), klasor: kuyuKlasoru(v), iceAktarildi: !!kayit.iceAktarildi,
       makine: adTemizle(bilgi.makine) || kuyuMakinesi[adNormal(ad)] || "", durum, manevralar, gunluk, gunlugeGirmeyen,
       ileriTarih, bitisYazi: String(bilgi.bitis_tarihi).trim(), kayitAn, sessizGun,
       baslamaGunu: baslama || (gunler.length ? anahtarGunu(gunler[0]) : null),
@@ -4796,9 +4801,11 @@ function akisOlaylari(liste) {
       grup = { bas: m.bas, bit: m.bit, an: m.an };
     }
     kapat();
-    // bu telefonda açılan kuyu (dosyadan açılan eski kuyunun açılış anı "oluşturuldu" sayılmaz)
+    // bu telefonda açılan kuyu; dosyadan açılan kuyunun açılış anı "oluşturuldu" sayılmaz
     const olusma = kimlikZamani(k.kimlik), ilkAn = k.manevralar.find((m) => m.an)?.an;
-    if (olusma && (!ilkAn || olusma <= ilkAn)) olaylar.push({ an: olusma, kimlik: k.kimlik, kuyu: k.ad, metin: "kuyu oluşturuldu", once: true });
+    const iceAktarilmis = k.iceAktarildi || (olusma >= SAATLI_MANEVRA_BASI && k.manevralar.some((m) => !m.an));
+    // manevra saati saniyeye yuvarlanır, kimlikteki an milisaniyeli: aynı dakikadaki ilk manevra kuyudan önce sayılmaz
+    if (olusma && !iceAktarilmis && (!ilkAn || olusma - ilkAn <= 60000)) olaylar.push({ an: ilkAn && ilkAn < olusma ? ilkAn : olusma, kimlik: k.kimlik, kuyu: k.ad, metin: "kuyu oluşturuldu", once: true });
     const bitti = anZamani(tamamlanan[k.kimlik]);
     if (bitti && k.bitisYazi) olaylar.push({ an: bitti, kimlik: k.kimlik, kuyu: k.ad, metin: "tamamlandı", tamam: true });
   }
@@ -5030,7 +5037,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v60";
+const SURUM = "v61";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
