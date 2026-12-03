@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="440" viewBox="0 0 390 440">
+<defs><pattern id="bgrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0V24M0 24H24" stroke="#1c1917" stroke-opacity="0.06"/></pattern><linearGradient id="fB" x1="0" y1="0" x2="0" y2="1"><stop offset="0.55" stop-color="#e7e5e1" stop-opacity="0"/><stop offset="1" stop-color="#e7e5e1" stop-opacity="1"/></linearGradient></defs>
+<rect width="390" height="440" fill="url(#bgrid)"/>
+<rect x="352" y="0" width="38" height="440" fill="#facc15" fill-opacity="0.9"/>
+<path d="M352 6 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 16 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 26 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 36 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 46 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 56 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 66 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 76 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 86 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 96 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 106 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<text x="384" y="110" text-anchor="end" font-size="9" font-weight="700" fill="#1c1917" font-family="Inter, sans-serif">1m</text>
+<path d="M352 116 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 126 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 136 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 146 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 156 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 166 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 176 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 186 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 196 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 206 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<text x="384" y="210" text-anchor="end" font-size="9" font-weight="700" fill="#1c1917" font-family="Inter, sans-serif">2m</text>
+<path d="M352 216 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 226 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 236 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 246 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 256 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 266 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 276 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 286 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 296 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 306 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<text x="384" y="310" text-anchor="end" font-size="9" font-weight="700" fill="#1c1917" font-family="Inter, sans-serif">3m</text>
+<path d="M352 316 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 326 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 336 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 346 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 356 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 366 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 376 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 386 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 396 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 406 H368" stroke="#1c1917" stroke-opacity="0.7"/>
+<text x="384" y="410" text-anchor="end" font-size="9" font-weight="700" fill="#1c1917" font-family="Inter, sans-serif">4m</text>
+<path d="M352 416 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 426 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<path d="M352 436 H360" stroke="#1c1917" stroke-opacity="0.7"/>
+<rect width="390" height="440" fill="url(#fB)"/>
+</svg>

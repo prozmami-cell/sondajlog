@@ -4590,7 +4590,8 @@ const TUM_PROJELER = "Tüm projeler";
 const BITIS_EKSIK = "Bitiş tarihi eksik";
 const DURUMLAR = ["Planlanan", "Devam Ediyor", "Tamamlandı"];
 const DURUM_SINIFI = { "Planlanan": "planlanan", "Devam Ediyor": "devam", "Tamamlandı": "tamam", [BITIS_EKSIK]: "eksik" };
-const DURUM_RENGI = { "Tamamlandı": "#34D399", "Devam Ediyor": "#4F95FF", [BITIS_EKSIK]: "#FBBF24", "Planlanan": "#64748B" };
+// halka ve lejant renkleri temadan (stil.css): tamamlanan halka rengi, öteki durumlar her temada okunur sabit tonlar
+const DURUM_RENGI = { "Tamamlandı": "var(--ring)", "Devam Ediyor": "var(--nokta-mavi)", [BITIS_EKSIK]: "var(--nokta-sari)", "Planlanan": "var(--muted)" };
 const GUN_ADLARI = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const KONTROL_TURLERI = { bosluk: ["derinlik", "kirmizi"], cakisma: ["derinlik", "kirmizi"], takili: ["diger", "turuncu"],
   makine: ["diger", "turuncu"], foto: ["diger", "turuncu"], tarih: ["diger", "turuncu"] };
@@ -4759,9 +4760,10 @@ function camSatir(kap, baslik, alt, sag, islem, sinif = "") {
 function anaSayfayiCiz() {
   anaSon = anaHesapla();
   const b = anaSon.bugun;
-  $("ana-selam-baslik").textContent = kullaniciAdi() ? `Hoş Geldin, ${kullaniciAdi()}` : "Hoş Geldin";
+  $("ana-selam-ust").hidden = !kullaniciAdi();
+  $("ana-selam-baslik").textContent = kullaniciAdi() || "Hoş Geldin";
   $("ana-tarih").textContent = `${b.getDate()} ${AY_ADLARI[b.getMonth()]} ${b.getFullYear()}, ${GUN_ADLARI[b.getDay()]}`;
-  $("ana-devam").textContent = `Açık kuyu: ${veri.kuyu_bilgileri.kuyu || "Yeni kuyu"}  ›`;
+  $("ana-devam-ad").textContent = veri.kuyu_bilgileri.kuyu || "Yeni kuyu";
   const ozet = $("ana-ozet");
   ozet.textContent = "";
   for (const kart of anaSon.kartlar) {
@@ -4864,7 +4866,11 @@ function kontrolCiz() {
   }
   const kap = $("ana-kontrol-liste");
   kap.textContent = "";
-  if (!gosterilen.length) kap.appendChild(yeniOge("p", "cam-bos", tum.length ? "Bu grupta uyarı yok." : "Kontrol edilecek bir şey yok ✓"));
+  if (!gosterilen.length) {
+    const bos = yeniOge("p", "cam-bos" + (tum.length ? "" : " tamam"), tum.length ? "Bu grupta uyarı yok." : "Kontrol edilecek bir şey yok");
+    if (!tum.length) bos.insertAdjacentHTML("afterbegin", ONAY_SIMGESI);
+    kap.appendChild(bos);
+  }
   for (const uyari of gosterilen) {
     const satir = yeniOge("div", "uyari-satir");
     satir.append(yeniOge("span", "uyari-isaret " + uyari.onem, "!"), yeniOge("b", "", uyari.kuyu), yeniOge("span", "uyari-metin", uyari.aciklama));
@@ -4899,7 +4905,7 @@ function projeCiz() {
     const pay = secilen.length ? (sayilar[durum] || 0) / secilen.length : 0;
     if (!pay) continue;
     const boy = pay * cevre;
-    halka += `<circle cx="60" cy="60" r="${r}" stroke="${DURUM_RENGI[durum]}" stroke-dasharray="${boy.toFixed(2)} ${(cevre - boy).toFixed(2)}" stroke-dashoffset="${(-kayma).toFixed(2)}"/>`;
+    halka += `<circle cx="60" cy="60" r="${r}" style="stroke: ${DURUM_RENGI[durum]}" stroke-dasharray="${boy.toFixed(2)} ${(cevre - boy).toFixed(2)}" stroke-dashoffset="${(-kayma).toFixed(2)}"/>`;
     kayma += boy;
   }
   const oran = secilen.length ? (sayilar["Tamamlandı"] || 0) / secilen.length : 0;
@@ -5042,6 +5048,8 @@ function anaSayfaBagla() {
   $("ana-tumu").onclick = () => $("dugme-kuyular").click();
   $("ana-yeni").onclick = () => { kuyuYeri = { proje: null, klasor: "" }; buradaYeniKuyu(); };
   $("ana-devam").onclick = () => katmaniKapat("katman-ana");
+  // üst çubuk desenin üstünde saydam; içerik kayınca zemin rengi alır
+  $("ana-govde").addEventListener("scroll", () => $("katman-ana").classList.toggle("kaydirildi", $("ana-govde").scrollTop > 8), { passive: true });
   $("ana-ara").addEventListener("input", aramaCiz);
   $("ana-ara").addEventListener("keydown", (olay) => {
     if (olay.key !== "Enter") return;
@@ -5077,6 +5085,7 @@ function ayarlarCiz() {
   $("ayar-yoksay-sayi").textContent = `Yoksayılan uyarı: ${depoOku(DEPO_YOKSAY, []).length}`;
   $("ayar-acilis").checked = ayar("acilis_animasyonu") !== false;
   $("ayar-surum").textContent = `Logvera ${SURUM}`;
+  ayarTemaCiz();
   for (const kart of document.querySelectorAll("[data-makine-listesi]")) makineListesiniCiz(kart);
 }
 
@@ -5283,7 +5292,122 @@ async function projeDuzeniniAl(dosya) {
   tamamSor("Proje Düzeni", `Uygulandı. Telefonda artık ${projeAdlari().length} proje var.`);
 }
 
+// ---- Tema (Ayarlar › Tema). Temalar temalar.js'de; uygulama ve saklama tema.js'de.
+// Yuvalar: "tema" (her zaman) ya da "Sistem görünümüne uy" açıkken "tema_koyu" / "tema_acik".
+const TEMA_YUVALARI = {
+  tema: { etiket: "Tema", varsayilan: () => VARSAYILAN_TEMA, filtre: "tum" },
+  tema_koyu: { etiket: "Karanlık modda", varsayilan: () => VARSAYILAN_KOYU, filtre: "koyu" },
+  tema_acik: { etiket: "Aydınlık modda", varsayilan: () => VARSAYILAN_ACIK, filtre: "acik" },
+};
+const MOD_ADI = { koyu: "Koyu", acik: "Açık" };
+const ONAY_SIMGESI = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+let temaSecimi = { yuva: "tema", filtre: "tum", onizlenen: null, anaAcikti: false };
+
+function yuvaTemasi(yuva) {
+  const kimlik = ayar(yuva);
+  return TEMALAR[kimlik] ? kimlik : TEMA_YUVALARI[yuva].varsayilan();
+}
+
+// temanın kendi renkleriyle çizilmiş küçük Ana Sayfa: desen, logo, karşılama ve iki kart
+function temaMinisi(kimlik) {
+  const kap = yeniOge("div", "tema-mini");
+  temaDegiskenleriniYaz(kap, kimlik);
+  kap.innerHTML = `<div class="tema-mini-ust"><span class="logo-isaret"></span><span class="logo-yazi">Log<span>vera</span></span><span class="tema-mini-dugme"></span></div>
+    <div class="tema-mini-selam">Hoş Geldin,</div><div class="tema-mini-ad">${(kullaniciAdi() || "Logvera").replace(/[<&>]/g, "")}</div>
+    <div class="tema-mini-acik"></div>
+    <div class="tema-mini-kartlar"><div>Toplam Kuyu<b>20</b><i>+1 bu ay</i></div><div>Toplam Metraj<b>510 m</b>bu ay</div></div>`;
+  return kap;
+}
+
+function ayarTemaCiz() {
+  const sistem = !!ayar("tema_sistem");
+  $("ayar-tema-sistem").checked = sistem;
+  $("ayar-tema-sistem-secim").hidden = !sistem;
+  for (const dugme of document.querySelectorAll("#katman-ayarlar .tema-secili")) {
+    const yuva = dugme.dataset.yuva, kimlik = yuvaTemasi(yuva), t = TEMALAR[kimlik];
+    if (yuva === "tema") dugme.hidden = sistem;
+    const yazi = yeniOge("span", "tema-secili-yazi");
+    yazi.append(yeniOge("small", "", yuva === "tema" ? `Seçili · ${MOD_ADI[t.mod]}` : `${TEMA_YUVALARI[yuva].etiket} · ${MOD_ADI[t.mod]}`), yeniOge("b", "", t.ad));
+    dugme.replaceChildren(temaMinisi(kimlik), yazi, yeniOge("span", "tema-secili-git", "Değiştir ›"));
+  }
+}
+
+function temaKartlariniCiz() {
+  const { yuva, filtre } = temaSecimi, secili = yuvaTemasi(yuva);
+  $("tema-baslik").textContent = yuva === "tema" ? "Tema" : `Tema · ${TEMA_YUVALARI[yuva].etiket}`;
+  for (const d of $("tema-filtre").children) d.classList.toggle("secili", d.dataset.filtre === filtre);
+  const izgara = $("tema-izgara");
+  izgara.textContent = "";
+  for (const [kimlik, t] of Object.entries(TEMALAR)) {
+    if (filtre !== "tum" && t.mod !== filtre) continue;
+    const kart = yeniOge("button", "tema-kart" + (kimlik === secili ? " secili" : ""));
+    kart.append(temaMinisi(kimlik), yeniOge("span", "tema-kart-ad", t.ad), yeniOge("span", "tema-kart-mod", MOD_ADI[t.mod]));
+    if (kimlik === secili) kart.appendChild(Object.assign(yeniOge("span", "tema-kart-onay"), { innerHTML: ONAY_SIMGESI }));
+    kart.onclick = () => temaOnizle(kimlik);
+    izgara.appendChild(kart);
+  }
+}
+
+function temaSeciminiAc(yuva) {
+  temaSecimi = { ...temaSecimi, yuva, filtre: TEMA_YUVALARI[yuva].filtre };
+  katmaniAc("katman-tema");
+  temaKartlariniCiz();
+  $("katman-tema").querySelector(".katman-govde").scrollTop = 0;
+}
+
+// karta dokununca Ana Sayfa o temayla tam ekran gösterilir; Uygula / Vazgeç alttaki çubukta
+function temaOnizle(kimlik) {
+  temaSecimi.onizlenen = kimlik;
+  temaSecimi.anaAcikti = !$("katman-ana").hidden;
+  window.temaOnizlemede = true;
+  temayiUygula(kimlik);
+  anaSayfayiCiz();
+  $("katman-ana").hidden = false;
+  $("katman-ana").classList.add("onizlemede");
+  $("ana-govde").scrollTop = 0;
+  $("katman-ana").classList.remove("kaydirildi");
+  $("tema-onizleme-ad").textContent = `${TEMALAR[kimlik].ad} · ${MOD_ADI[TEMALAR[kimlik].mod]}`;
+  $("tema-onizleme-cubuk").hidden = false;
+}
+
+function temaOnizlemesiniBitir(uygula) {
+  const kimlik = temaSecimi.onizlenen;
+  if (uygula && kimlik) ayarYaz(temaSecimi.yuva, kimlik);
+  window.temaOnizlemede = false;
+  temaSecimi.onizlenen = null;
+  temayiUygula();  // ayarlara göre: sistem görünümünde öbür moda seçilen tema hemen görünmez, o moda geçince görünür
+  $("tema-onizleme-cubuk").hidden = true;
+  $("katman-ana").classList.remove("onizlemede");
+  $("katman-ana").hidden = !temaSecimi.anaAcikti;
+  temaKartlariniCiz();
+  ayarTemaCiz();
+  if (uygula && kimlik) {
+    const etkin = seciliTemaKimligi() === kimlik;
+    durumYaz(etkin ? `Tema: ${TEMALAR[kimlik].ad}` : `${TEMA_YUVALARI[temaSecimi.yuva].etiket}: ${TEMALAR[kimlik].ad}`);
+  }
+}
+
+function temaSistemiDegisti() {
+  const acik = $("ayar-tema-sistem").checked;
+  ayarYaz("tema_sistem", acik);
+  if (acik) {  // ilk açılışta iki yuva da dolu olsun (varsayılan zümrüt + zümrüt aydınlık)
+    for (const yuva of ["tema_koyu", "tema_acik"]) if (!TEMALAR[ayar(yuva)]) ayarYaz(yuva, TEMA_YUVALARI[yuva].varsayilan());
+  }
+  temayiUygula();
+  ayarTemaCiz();
+}
+
+function temaBagla() {
+  for (const dugme of document.querySelectorAll("#katman-ayarlar .tema-secili")) dugme.onclick = () => temaSeciminiAc(dugme.dataset.yuva);
+  $("ayar-tema-sistem").onchange = temaSistemiDegisti;
+  $("tema-kapat").onclick = () => { katmaniKapat("katman-tema"); ayarTemaCiz(); };
+  for (const d of $("tema-filtre").children) d.onclick = () => { temaSecimi.filtre = d.dataset.filtre; temaKartlariniCiz(); };
+  $("tema-uygula").onclick = () => temaOnizlemesiniBitir(true);
+  $("tema-vazgec").onclick = () => temaOnizlemesiniBitir(false);
+}
+
 function ayarlarBagla() {
+  temaBagla();
   $("menu-ayarlar").onclick = ayarlariAc;
   $("ana-ayarlar").onclick = ayarlariAc;
   $("ayarlar-kapat").onclick = ayarlariKapat;
@@ -5421,7 +5545,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v65";
+const SURUM = "v66";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.

@@ -1,11 +1,16 @@
 // Uygulama dosyalarını ve okuma motorunu (Pyodide) önbelleğe alır; internet yokken de açılır.
-const ONBELLEK = "sondajlog-v65";  // uygulama.js'deki SURUM ile aynı tutulur
+const ONBELLEK = "sondajlog-v66";  // uygulama.js'deki SURUM ile aynı tutulur
 const MOTOR_ONBELLEGI = "sondajlog-motor-v1";
 const UYGULAMA = [
   "./", "index.html", "stil.css", "acilis.js", "poppins-800.woff2", "uygulama.js", "isci.js", "rakam_agi.js",
   "rakam_cekirdek.wasm", "rakam_agirliklari.bin", "gorsel_okuma.py", "karot_olcum.py", "telefon.py",
-  "manifest.webmanifest", "simge-180.png", "simge-192.png", "simge-512.png", "logo-baslik.png",
-  "logo-baslik-koyu.png", "zemin.jpg",
+  "manifest.webmanifest", "simge-180.png", "simge-192.png", "simge-512.png", "simge-1024.png", "logo-isaret.png",
+  "temalar.js", "tema.js", "yazi/yazi.css",
+  // tema yazı tipleri ve Ana Sayfa desenleri (araclar/tema_uret.py)
+  ...["SpaceGrotesk", "Inter", "Manrope", "IBMPlexSans", "Archivo", "Sora", "Outfit", "PlusJakartaSans", "JetBrainsMono", "Rubik"]
+    .flatMap((aile) => [`yazi/${aile}-latin.woff2`, `yazi/${aile}-latin-ext.woff2`]),
+  ...["grafit", "acik_saha", "zumrut", "toprak", "beton", "indigo", "kizil_kanyon", "buzul", "zumrut_gece", "zumrut_aydinlik",
+    "antrasit_lime", "volkanik"].map((kimlik) => `desen/${kimlik}.svg`),
 ];
 
 self.addEventListener("install", (olay) => {

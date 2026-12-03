@@ -7,9 +7,10 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF",
+  "theme_color": "#061416",
   "icons": [
     { "src": "simge-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "simge-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "simge-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "simge-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
   ]
 }

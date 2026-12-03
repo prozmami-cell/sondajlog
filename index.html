@@ -4,15 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Logvera</title>
-<meta name="theme-color" content="#08101F">
+<meta name="theme-color" content="#061416">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Logvera">
 <link rel="apple-touch-icon" href="simge-180.png">
+<link rel="apple-touch-icon" sizes="1024x1024" href="simge-1024.png">
 <link rel="icon" href="simge-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="poppins-800.woff2" as="font" type="font/woff2" crossorigin>
+<script src="temalar.js"></script>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="yazi/yazi.css">
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
@@ -36,13 +40,13 @@
       <g clip-path="url(#acilis-zemin-kirp)">
         <g id="acilis-matkap">
           <g id="acilis-titre">
-            <path d="M389 90 L549 90 L549 395 L470 450 L389 395 Z" fill="#2f5be0"/>
+            <path d="M389 90 L549 90 L549 395 L470 450 L389 395 Z" fill="#1954E3"/>
             <g clip-path="url(#acilis-govde-kirp)">
               <g id="acilis-seritler"></g>
-              <path id="acilis-ortu" d="M370 277 C430 277 500 255 566 237 L566 470 L370 470 Z" fill="#2f5be0" style="opacity:0"/>
-              <path id="acilis-ortu-ust" d="M370 60 L566 60 L566 151 C500 169 430 191 370 191 Z" fill="#2f5be0" style="opacity:0"/>
+              <path id="acilis-ortu" d="M370 277 C430 277 500 255 566 237 L566 470 L370 470 Z" fill="#1954E3" style="opacity:0"/>
+              <path id="acilis-ortu-ust" d="M370 60 L566 60 L566 151 C500 169 430 191 370 191 Z" fill="#1954E3" style="opacity:0"/>
             </g>
-            <ellipse cx="469" cy="90" rx="80" ry="22" fill="#2f5be0" stroke="#ffffff" stroke-width="9"/>
+            <ellipse cx="469" cy="90" rx="80" ry="22" fill="#1954E3" stroke="#ffffff" stroke-width="9"/>
             <path id="acilis-l" d="M405 277 L437 270 L437 383 L479 411 L473 437 L405 400 Z" fill="#ffffff" style="opacity:0"/>
             <path id="acilis-serit3" d="M462 309 C490 304 520 296 549 287 L549 300 C520 309 490 317 462 323 Q455 324 455 316 Q455 310 462 309 Z" fill="#ffffff" style="opacity:0"/>
             <path id="acilis-v" d="M467 348 L496 348 L502 390 L516 333 L546 333 L503 426 L487 426 Z" fill="#ffffff" style="opacity:0"/>
@@ -53,7 +57,7 @@
       <text id="acilis-log" x="470" y="610" text-anchor="end" font-family="Poppins, sans-serif" font-weight="800"
             font-size="122" letter-spacing="-3" fill="#0b1f5c" style="opacity:0">Log</text>
       <text id="acilis-vera" x="470" y="610" text-anchor="start" font-family="Poppins, sans-serif" font-weight="800"
-            font-size="122" letter-spacing="-3" fill="#2f5be0" style="opacity:0">vera</text>
+            font-size="122" letter-spacing="-3" fill="#1954E3" style="opacity:0">vera</text>
     </g>
   </svg>
   </div>
@@ -62,7 +66,7 @@
 <header class="ust">
   <button class="ikon" id="dugme-kuyular" aria-label="Kuyular"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <div class="ust-baslik">
-    <button class="marka" id="dugme-ana" aria-label="Ana Sayfa"><img src="logo-baslik-koyu.png" alt="Logvera"></button>
+    <button class="marka" id="dugme-ana" aria-label="Ana Sayfa"><span class="logo-isaret"></span><span class="logo-yazi">Log<span>vera</span></span></button>
     <div class="alt-yazi" id="ust-kuyu">Yeni kuyu</div>
   </div>
   <button class="ust-kaydet" id="dugme-paylas" aria-label="OneDrive'a kaydet"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg>Kaydet<span class="kaydet-isareti" id="kaydet-isareti" hidden></span></button>
@@ -310,18 +314,19 @@
 <div class="katman koyu-cam" id="katman-ana" hidden>
   <div class="katman-ust ana-ust">
     <button class="ikon" id="ana-menu" aria-label="Kuyular"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    <div class="ust-baslik"><div class="marka"><img src="logo-baslik-koyu.png" alt="Logvera"></div></div>
+    <div class="ust-baslik"><div class="marka" aria-label="Logvera"><span class="logo-isaret"></span><span class="logo-yazi">Log<span>vera</span></span></div></div>
     <button class="ust-kaydet" id="ana-yeni"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Yeni Kuyu</button>
   </div>
   <div class="katman-govde ana-govde" id="ana-govde">
     <div class="ana-selam">
       <div>
+        <div id="ana-selam-ust">Hoş Geldin,</div>
         <h1 id="ana-selam-baslik">Hoş Geldin</h1>
         <div id="ana-tarih"></div>
       </div>
       <button class="ikon" id="ana-ayarlar" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>
     </div>
-    <button class="genis ana-devam" id="ana-devam"></button>
+    <button class="genis ana-devam" id="ana-devam"><span><span class="ana-devam-etiket">Açık kuyu</span><span class="ana-devam-ad" id="ana-devam-ad"></span></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
     <div class="ana-arama">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <input id="ana-ara" type="search" autocomplete="off" enterkeyhint="go" placeholder="Kuyu, proje, makine ara…">
@@ -505,6 +510,28 @@
 </div>
 
 <!-- AYARLAR (bilgisayardaki Ayarlar'ın telefondaki karşılığı) -->
+<!-- TEMA SEÇİMİ (Ayarlar › Tema) -->
+<div class="katman koyu-cam" id="katman-tema" hidden>
+  <div class="katman-ust">
+    <button class="metin" id="tema-kapat">Geri</button>
+    <div class="katman-baslik" id="tema-baslik">Tema</div>
+    <span class="katman-bosluk"></span>
+  </div>
+  <div class="katman-govde">
+    <div class="hap-satiri tema-filtre" id="tema-filtre">
+      <button data-filtre="tum">Tümü</button>
+      <button data-filtre="koyu">Koyu</button>
+      <button data-filtre="acik">Açık</button>
+    </div>
+    <div class="tema-izgara" id="tema-izgara"></div>
+  </div>
+</div>
+<!-- tam ekran önizlemede Ana Sayfa'nın altında -->
+<div class="tema-onizleme-cubuk" id="tema-onizleme-cubuk" hidden>
+  <div class="tema-onizleme-ad" id="tema-onizleme-ad"></div>
+  <div class="dugmeler"><button class="ana" id="tema-uygula">Uygula</button><button id="tema-vazgec">Vazgeç</button></div>
+</div>
+
 <div class="katman" id="katman-ayarlar" hidden>
   <div class="katman-ust">
     <button class="metin" id="ayarlar-kapat">Kapat</button>
@@ -517,6 +544,15 @@
       <div class="kart-baslik">Kullanıcı <span class="ipucu">Ana Sayfa'da "Hoş Geldin, …" yazısında görünür. Boş bırakılırsa ad gösterilmez.</span></div>
       <div class="yass-satiri"><input id="ayar-kullanici" autocomplete="off" placeholder="Adınız" enterkeyhint="done"><button class="ana" id="ayar-kullanici-kaydet">Kaydet</button></div>
       <div class="ayar-mesaj" id="ayar-kullanici-mesaj"></div>
+    </div>
+    <div class="kart">
+      <div class="kart-baslik">Tema <span class="ipucu">Uygulamanın renkleri, yazı tipi ve Ana Sayfa deseni. Seçim bu telefonda saklanır.</span></div>
+      <button class="tema-secili" data-yuva="tema"></button>
+      <label class="onay tema-sistem"><input type="checkbox" id="ayar-tema-sistem"><span>Sistem görünümüne uy<span class="ipucu">Telefon karanlık moddayken koyu tema, aydınlık moddayken açık tema kullanılır.</span></span></label>
+      <div id="ayar-tema-sistem-secim" hidden>
+        <button class="tema-secili" data-yuva="tema_koyu"></button>
+        <button class="tema-secili" data-yuva="tema_acik"></button>
+      </div>
     </div>
     <div class="kart">
       <div class="kart-baslik">Proje düzeni <span class="ipucu">Telefondaki kuyular, kuyu adına göre bilgisayardaki proje ve klasörlerine yerleşir. Bilgisayardaki Logvera bu dosyayı kayıt klasörüne kendiliğinden yazar ve günceller.</span></div>
