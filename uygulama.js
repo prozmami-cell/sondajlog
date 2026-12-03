@@ -5108,15 +5108,14 @@ function projeDuzeniPlani(duzen) {
     if (!liste.some((y) => adNormal(y.proje) === adNormal(yer.proje) && adNormal(y.klasor) === adNormal(yer.klasor))) liste.push(yer);
     yerler.set(anahtar, liste);
   }
-  // aynı yerin daha az ayrıntılı kopyası (projesiz ya da aynı projede klasörsüz) daha ayrıntılısı varken sayılmaz
-  for (const [anahtar, liste] of yerler) {
-    yerler.set(anahtar, liste.filter((y) => !liste.some((o) => o !== y
-      && (!y.proje ? !!o.proje : !y.klasor && !!o.klasor && adNormal(o.proje) === adNormal(y.proje)))));
-  }
-  const yerSec = (liste, v) => {
+  const yerSec = (tumu, v) => {
     const proje = adNormal(kuyuProjesi(v)), klasor = adNormal(kuyuKlasoru(v));
-    const tam = liste.find((y) => adNormal(y.proje) === proje && adNormal(y.klasor) === klasor);
+    // kuyu bilgisayardaki yerlerinden birinde zaten duruyorsa (proje kökü dahil) orada kalır
+    const tam = tumu.find((y) => adNormal(y.proje) === proje && adNormal(y.klasor) === klasor);
     if (tam) return tam;
+    // yoksa aynı yerin daha az ayrıntılı kopyası (projesiz ya da aynı projede klasörsüz) daha ayrıntılısı varken sayılmaz
+    const liste = tumu.filter((y) => !tumu.some((o) => o !== y
+      && (!y.proje ? !!o.proje : !y.klasor && !!o.klasor && adNormal(o.proje) === adNormal(y.proje))));
     const projede = liste.filter((y) => adNormal(y.proje) === proje);
     if (projede.length === 1) return projede[0];
     return liste.length === 1 ? liste[0] : null;
@@ -5335,7 +5334,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v63";
+const SURUM = "v64";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.
