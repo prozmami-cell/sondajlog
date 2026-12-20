@@ -2,13 +2,13 @@
 // Motor dosyaları (motor/) uygulamanın kendi sitesinden gelir; önbelleğe girmeden önce sha256 özetleri
 // motor/ozetler.js ile denetlenir, tutmayan dosya kullanılmaz. Hiçbir dış siteye bağlanılmaz.
 importScripts("motor/ozetler.js");
-const ONBELLEK = "sondajlog-v68";  // uygulama.js'deki SURUM ile aynı tutulur
+const ONBELLEK = "sondajlog-v69";  // uygulama.js'deki SURUM ile aynı tutulur
 const MOTOR_ONBELLEGI = "logvera-motor-v2";  // ses.js'deki SES_MOTOR_ONBELLEGI ile aynı
 const UYGULAMA = [
   "./", "index.html", "stil.css", "acilis.js", "poppins-800.woff2", "uygulama.js", "isci.js", "rakam_agi.js",
   "rakam_cekirdek.wasm", "rakam_agirliklari.bin", "gorsel_okuma.py", "karot_olcum.py", "telefon.py",
   "manifest.webmanifest", "simge-180.png", "simge-192.png", "simge-512.png", "simge-1024.png", "logo-isaret.png",
-  "temalar.js", "tema.js", "yazi/yazi.css", "ses.js", "motor/ozetler.js",
+  "temalar.js", "tema.js", "yazi/yazi.css", "ses.js", "ses_sayi.js", "motor/ozetler.js",
   // tema yazı tipleri ve Ana Sayfa desenleri (araclar/tema_uret.py)
   ...["SpaceGrotesk", "Inter", "Manrope", "IBMPlexSans", "Archivo", "Sora", "Outfit", "PlusJakartaSans", "JetBrainsMono", "Rubik"]
     .flatMap((aile) => [`yazi/${aile}-latin.woff2`, `yazi/${aile}-latin-ext.woff2`]),
