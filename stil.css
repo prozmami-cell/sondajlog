@@ -591,3 +591,37 @@ button.tema-kart.secili { box-shadow: inset 0 0 0 2px var(--accent); }
 .tema-onizleme-ad { font-weight: 700; margin-bottom: 8px; text-align: center; }
 
 [hidden] { display: none !important; }
+
+/* Sesli giriş (ses.js): büyük yuvarlak mikrofon düğmesi alt menünün üstünde, sağda; eldivenle basılabilsin diye 76 px.
+   Dinlerken kırmızı olur, çevresindeki halka ses seviyesiyle büyür. */
+.ses-dugme {
+  position: fixed; right: 16px; bottom: calc(28px + var(--alt) + 96px); z-index: 11;
+  width: 76px; height: 76px; min-height: 0; padding: 0; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); border: 3px solid color-mix(in srgb, var(--text) 85%, transparent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35), 0 0 0 calc(var(--seviye, 0) * 14px) color-mix(in srgb, var(--kirmizi) 35%, transparent);
+  transition: box-shadow .08s linear, background .15s;
+}
+.ses-dugme svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ses-dugme.dinliyor { background: var(--kirmizi); color: #fff; }
+.ses-dugme.hazirlaniyor { opacity: .7; animation: ses-bekle 1s ease-in-out infinite alternate; }
+@keyframes ses-bekle { to { transform: scale(.92); } }
+.ses-dugme:active { transform: scale(.94); }
+body.ses-var main::after { content: ""; display: block; height: 100px; }
+
+.ses-panel {
+  position: fixed; left: 12px; right: 12px; bottom: calc(28px + var(--alt) + 184px); z-index: 11;
+  max-width: 696px; margin: 0 auto; max-height: 42vh; overflow-y: auto;
+  background: var(--kart-opak); border: 2px solid var(--cizgi); border-radius: 16px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .4); color: var(--yazi);
+}
+.ses-panel-ust { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soluk); }
+#ses-durum { flex: 1; min-width: 0; }
+.ses-sure { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ses-metin { margin-top: 10px; font-size: 22px; font-weight: 700; line-height: 1.3; min-height: 30px; word-break: break-word; }
+.ses-metin.bos::before { content: "…"; color: var(--soluk); }
+.ses-ara { color: var(--soluk); font-weight: 600; }
+.ses-gecmis { margin: 10px 0 0; padding-left: 20px; font-size: 14px; color: var(--soluk); }
+.ses-gecmis li { margin-top: 4px; }
+.ses-guven { opacity: .8; }
+.ses-bilgi { margin-top: 6px; font-size: 12px; color: var(--soluk); }
+.ses-titresim { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

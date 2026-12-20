@@ -1963,6 +1963,7 @@ function sekmeSec(ad) {
   if (gecis) sekmeGecisi(eski, yeni, SEKME_SIRASI.indexOf(ad) > SEKME_SIRASI.indexOf(onceki) ? 1 : -1, eskiUst, eskiSol, eskiGenislik);
   if (ad === "foto") { motoruHazirla(); aktarilmamislariSay(); }
   if (ad === "tanim") tanimBoylariniAyarla();
+  if (typeof sesSekmeDegisti === "function") sesSekmeDegisti(ad);
 }
 
 // yon 1: sağdaki sekmeye geçiliyor, yeni sayfa sağdan gelir, eski sola kayar
@@ -5545,7 +5546,7 @@ function baglantilariKur() {
 }
 
 // sw.js'deki ONBELLEK adıyla aynı tutulur; açılışta alttaki durum satırında görünür (güncelleme geldi mi diye bakmak için)
-const SURUM = "v67";
+const SURUM = "v68";
 
 // Ana ekrandaki uygulama iPhone'da arka planda donup kalır, öne gelince sayfayı yeniden yüklemez; eski kodla
 // sürer. Bu yüzden her öne gelişte yeni sürüm aranır; yeni service worker devreye girince sayfa yenilenir.

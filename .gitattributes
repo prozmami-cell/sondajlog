@@ -1,0 +1,2 @@
+# Motor dosyaları bayt bayt korunur: özetleri motor/ozetler.js ile denetlenir
+motor/** -text -diff

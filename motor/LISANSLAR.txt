@@ -1,0 +1,9 @@
+Logvera telefon sürümünün kullandığı dış bileşenler (değiştirilmeden, bu klasörden sunulur)
+
+pyodide-0.28.3/   Pyodide 0.28.3 — Mozilla Public License 2.0 — https://github.com/pyodide/pyodide
+             numpy — BSD-3-Clause — https://numpy.org
+             opencv-python — Apache 2.0 — https://opencv.org
+vosk-0.0.8/      vosk-browser 0.0.8 — Apache 2.0 — https://github.com/ccoreilly/vosk-browser
+             (Vosk / Kaldi — Apache 2.0 — https://alphacephei.com/vosk)
+vosk-model-small-tr-0.3.tar.gz — Apache 2.0 — https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip
+             (alphacephei'nin zip arşivi, içerik değiştirilmeden tar.gz olarak yeniden paketlendi)

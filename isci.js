@@ -1,5 +1,6 @@
 // Fotoğraf okuma işçisi: Pyodide içinde gorsel_okuma.py'yi çalıştırır, arayüzü dondurmaz.
-const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
+// Pyodide uygulamanın kendi sitesinden gelir (araclar/motor_indir.py indirip doğrular); dış siteye bağlanılmaz.
+const PYODIDE = new URL("motor/pyodide-0.28.3/", self.location.href).href;
 importScripts(PYODIDE + "pyodide.js", "rakam_agi.js");
 
 let hazir = null;
