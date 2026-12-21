@@ -357,7 +357,28 @@ function sesSonucGoster(metin, uyarilar, hata) {
 
 // ---- Log Tanımlama sözlüğü: yanlış anlaşılan sözcük (ya da sözcük öbeği) → doğrusu; bu telefonda saklanır ----
 const DEPO_SES_SOZLUGU = "sondajlog.ses_sozlugu";
-const SES_SOZLUGU_ILK = [["naneli", "taneli"], ["konulu", "kumlu"]];
+const SES_SOZLUGU_ILK = [];  // kullanıcının kendi girdileri; hazır düzeltmeler aşağıda
+
+// Hazır düzeltmeler: Türkçe Vosk modelinde füme, bej, kıvamda, dayanım, plastisite, taneli, kumlu, kil, silt
+// sözcükleri yok; model bunları hep başka sözcüklerle yazar. Aşağıdakiler bu yanlışların denemelerde görülen
+// biçimleridir (kullanıcının 21.12.2026'da verdiği terim listesi okutularak çıkarıldı). Kullanıcının kendi sözlüğü
+// önce uygulanır, böylece bir hazır düzeltmeyi kendi girdisiyle değiştirebilir.
+const SES_HAZIR_DUZELTMELER = [
+  ["dayanın", "dayanım"], ["dayanma", "dayanım"],
+  ["kullandı", "kıvamda"], ["kıvamında", "kıvamda"], ["katil", "katı"],
+  ["tümü", "füme"], ["ne iyi", "bej"], ["neyi", "bej"],
+  ["naneli", "taneli"], ["konulu", "kumlu"], ["kumluca", "kumlu"], ["çakıldı", "çakıl"],
+  ["sağdan", "sağlam"], ["orta delici", "orta derece"], ["orta derici", "orta derece"],
+  ["kırıklığı", "kırıklı"], ["kilise", "killi"],
+];
+// Tireli terimler (kullanıcının yazdığı biçimler): söyleyişte tire duyulmaz, sözcük sırasından konur
+const SES_TIRELI_TERIMLER = [
+  ["orta sert kıvamda", "orta-sert kıvamda"], ["katı sert kıvamda", "katı-sert kıvamda"],
+  ["sağlam orta derece sağlam", "sağlam-orta derece sağlam"], ["orta derece sağlam zayıf", "orta derece sağlam-zayıf"],
+  ["zayıf çok zayıf", "zayıf-çok zayıf"], ["az orta derece", "az-orta derece"],
+  ["orta derece çok ayrışmış", "orta derece-çok ayrışmış"], ["çok yer yer tamamen", "çok-yer yer tamamen"],
+];
+const SES_PLASTISITE_ONU = ["düşük", "orta", "yüksek"];
 
 function sesSozlugu() {
   try {
@@ -374,8 +395,8 @@ function sesSozluguYaz(liste) {
 const sesKucuk = (metin) => String(metin).toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
 
 // sözcük sözcük eşleşir (parça eşleşmez: "kil" sözlükteyse "killi" değişmez); uzun öbekler önce denenir
-function sesSozlukUygula(metin) {
-  const girdiler = sesSozlugu()
+function sesSozlukUygula(metin, liste = sesSozlugu()) {
+  const girdiler = liste
     .map(([duyulan, yazilan]) => [sesKucuk(duyulan).split(" ").filter(Boolean), String(yazilan).trim()])
     .filter(([d]) => d.length)
     .sort((a, b) => b[0].length - a[0].length);
@@ -392,6 +413,40 @@ function sesSozlukUygula(metin) {
     }
   }
   return sonuc.join(" ");
+}
+
+// "plastisite" modelde yok: "plan sitesi", "yapılan sitesi", "yüksekdağ sitesi", "flash sitesi" gibi duyulur.
+// "sitesi" sözcüğü ve önündeki tek yabancı sözcük "plastisite" olur; ardından "deli/dedi" gelirse "plastisiteli".
+function sesPlastisiteDuzelt(metin) {
+  const sozcukler = metin.split(" ").filter(Boolean);
+  const sonuc = [];
+  for (let i = 0; i < sozcukler.length; i++) {
+    const s = sesKucuk(sozcukler[i]);
+    if (s !== "sitesi" && s !== "sitesiyle") { sonuc.push(sozcukler[i]); continue; }
+    const onceki = sonuc.length ? sesKucuk(sonuc[sonuc.length - 1]) : "";
+    if (onceki && !SES_PLASTISITE_ONU.includes(onceki)) {
+      const kok = SES_PLASTISITE_ONU.find((d) => onceki.startsWith(d));  // "yüksekdağ" → yüksek
+      sonuc.pop();
+      if (kok) sonuc.push(kok);
+    }
+    const sonraki = sesKucuk(sozcukler[i + 1] || "");
+    if (["deli", "dedi", "delik", "li"].includes(sonraki)) {
+      sonuc.push("plastisiteli");
+      i += 1;
+      if (sesKucuk(sozcukler[i + 1] || "") === "ki") { sonuc.push("kil"); i += 1; }
+    } else {
+      sonuc.push("plastisite");
+    }
+  }
+  return sonuc.join(" ");
+}
+
+// Log Tanımlama metni: kullanıcı sözlüğü → hazır düzeltmeler → plastisite → tireli terimler
+function sesTanimDuzelt(metin) {
+  let yazi = sesSozlukUygula(metin);
+  yazi = sesSozlukUygula(yazi, SES_HAZIR_DUZELTMELER);
+  yazi = sesPlastisiteDuzelt(yazi);
+  return sesSozlukUygula(yazi, SES_TIRELI_TERIMLER);
 }
 
 function sesSozlugunuCiz() {
@@ -412,6 +467,13 @@ function sesSozlugunuCiz() {
     satir.append(yeniOge("span", "", `${duyulan} → ${yazilan || "(silinir)"}`), kaldir);
     kap.append(satir);
   });
+  const hazir = $("ses-sozluk-hazir");
+  if (!hazir.childElementCount) {
+    for (const [duyulan, yazilan] of [...SES_HAZIR_DUZELTMELER, ["… sitesi (plan, yapılan, yüksekdağ …)", "plastisite"], ...SES_TIRELI_TERIMLER]) {
+      hazir.append(yeniOge("div", "ses-hazir-satir", `${duyulan} → ${yazilan}`));
+    }
+    $("ses-sozluk-hazir-sayi").textContent = hazir.childElementCount;
+  }
 }
 
 function sesSozlugeEkle() {
@@ -550,7 +612,7 @@ function sesTanimHedefi() {
 }
 
 function sesTanimYorumu(metin) {
-  let yazi = sesSozlukUygula(sesGorunen(metin).replace(/…/g, "").replace(/\s+/g, " ").trim());
+  let yazi = sesTanimDuzelt(sesGorunen(metin).replace(/…/g, "").replace(/\s+/g, " ").trim());
   const hedef = sesTanimHedefi();
   const ortak = { baslik: "Log Tanımlama", satirlar: [] };
   if (!yazi) return { ...ortak, hata: "Anlayamadım, tekrar söyler misin?" };

@@ -632,3 +632,6 @@ body.ses-var main::after { content: ""; display: block; height: 100px; }
 .ses-sonuc.hata { background: color-mix(in srgb, var(--kirmizi) 16%, transparent); border-color: color-mix(in srgb, var(--kirmizi) 60%, transparent); }
 .ses-sonuc-metin { font-size: 20px; font-weight: 700; line-height: 1.35; word-break: break-word; }
 .ses-sonuc-uyari { margin-top: 6px; font-size: 14px; color: var(--soluk); }
+.ses-hazir { margin-top: 8px; font-size: 14px; color: var(--soluk); }
+.ses-hazir summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.ses-hazir-satir { padding: 4px 0; border-top: 1px solid var(--cizgi); }
