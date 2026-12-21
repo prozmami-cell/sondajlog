@@ -2,11 +2,12 @@
 // Ses tanıma telefonun içinde, Vosk (vosk-browser) ile yapılır; ses hiçbir yere gönderilmez. Motor ve Türkçe model
 // uygulamanın kendi sitesinden (motor/) gelir; model ilk kullanımda bir kez indirilir, özeti denetlenir, sonra
 // Vosk onu telefonun deposunda (IndexedDB) açık tutar ve internet gerekmez.
-// Söylenen önce ONAY KARTINDA gösterilir; Kaydet'e basılmadan hiçbir şey kaydedilmez. Kaydet, sekmenin kendi düğmesini
-// (Manevrayı Ekle, Değerleri Kaydet, Hesapla ve Kaydet) çağırır: doğrulamalar elle girişle aynıdır. Kaydedilen her
-// girişin söylenen asıl metni kuyunun "ses_kayitlari" listesinde saklanır.
+// Kullanıcının kararı (21.12.2026): onay kartı yok; söylenen dinleme bitince doğrudan yazılır. Yazma, sekmenin kendi
+// düğmesini (Değerleri Kaydet, Hesapla ve Kaydet) çağırır: doğrulamalar elle girişle aynıdır; hatalıysa hiçbir şey
+// yazılmaz ve nedeni gösterilir. Manevralar sekmesinde sesli giriş yok. Yazılan her girişin söylenen asıl metni
+// kuyunun "ses_kayitlari" listesinde saklanır. Log Tanımlama'da yanlış anlaşılan sözcükler Ayarlar'daki sözlükle düzelir.
 
-const SES_SEKMELERI = ["manevra", "spt", "tcr", "tanim"];
+const SES_SEKMELERI = ["spt", "tcr", "tanim"];
 const SES_MOTORU = "motor/vosk-0.0.8/vosk.js";
 const SES_MODELI = "motor/vosk-model-small-tr-0.3.tar.gz";
 const SES_MOTOR_ONBELLEGI = "logvera-motor-v2";  // sw.js'deki MOTOR_ONBELLEGI ile aynı
@@ -233,7 +234,7 @@ async function sesBaslat() {
   $("ses-dugme").setAttribute("aria-label", "Dinlemeyi durdur");
   $("ses-metin").textContent = "";
   $("ses-metin").classList.add("bos");
-  $("ses-kart").hidden = true;
+  $("ses-sonuc").hidden = true;
   sesMetni(SES_IPUCLARI[sekme] || "Dinliyorum… bitince düğmeye yeniden dokunun.");
 }
 
@@ -282,16 +283,15 @@ async function sesDurdur() {
     sesMetni("Bir şey anlaşılamadı. Anlayamadım, tekrar söyler misin?");
     return;
   }
-  sesKartiniAc(metin, dinleme.sekme);
+  await sesSonucuYaz(metin, dinleme.sekme);
 }
 
 function sesiKur() {
   $("ses-dugme").addEventListener("click", sesDugmesineDokunuldu);
   $("ses-kapat").addEventListener("click", sesPaneliniKapat);
-  $("ses-kaydet").addEventListener("click", sesKartiKaydet);
-  $("ses-duzelt").addEventListener("click", sesKartiDuzelt);
-  $("ses-iptal").addEventListener("click", sesKartiKapat);
-  $("ses-duzelt-kutu").addEventListener("input", () => sesKartiniCiz($("ses-duzelt-kutu").value, 0));
+  $("ses-sozluk-ekle").addEventListener("click", sesSozlugeEkle);
+  $("ses-sozluk-yazilan").addEventListener("keydown", (olay) => { if (olay.key === "Enter") sesSozlugeEkle(); });
+  sesSozlugunuCiz();
   // Tanım: mikrofona dokununca kutu odağı kaybeder; en son yazılan kutu hatırlanır
   $("birim-listesi").addEventListener("focusin", (olay) => { sesSonTanimKutusu = olay.target; });
   sesSekmeDegisti(aktifSekme);
@@ -300,102 +300,132 @@ function sesiKur() {
 }
 
 // =====================================================================================================
-// Aşama 3: sekmeye göre yorum ve onay kartı
+// Aşama 3: sekmeye göre yorum ve doğrudan yazma
 // =====================================================================================================
-const SES_SAYI_SEKMELERI = ["manevra", "spt", "tcr"];
+const SES_SAYI_SEKMELERI = ["spt", "tcr"];
 const SES_SAYI_GRAMERI = [
   "sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz",
   "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan", "yüz", "bin",
   "virgül", "nokta", "buçuk", "bölü", "metre", "santim", "santimetre", "tire", "ile", "[unk]",
 ];
 const SES_IPUCLARI = {
-  manevra: "Dinliyorum… manevraları söyleyin: \u201Cbir elli, bir doksan beş …\u201D",
   spt: "Dinliyorum… \u201CSPT bir: üç, dört, beş\u201D (refü: \u201Celli bölü beş\u201D)",
   tcr: "Dinliyorum… \u201Cdört elli, altı: TCR kırk santim, SCR otuz santim, RQD on santim\u201D",
   tanim: "Dinliyorum… tanımı söyleyin; son yazdığınız kutuya eklenir.",
 };
-const SES_SEKME_ADLARI = { manevra: "Manevralar", spt: "SPT", tcr: "Kaya Özellikleri", tanim: "Log Tanımlama" };
 
 let sesSonTanimKutusu = null;
-let sesKart = null;  // { sekme, soylenen, metin, aday, yorum }
 
 const sesGorunen = (metin) => String(metin).replace(/\[unk\]/g, "…").replace(/\s+/g, " ").trim();
 const sesYazi = (sayi) => yaziya(r2(sayi));
 
-function sesKartiniAc(metin, sekme) {
-  sesKart = { sekme, soylenen: metin };
-  $("ses-duzelt-kutu").hidden = true;
-  $("ses-duzelt-kutu").value = sesGorunen(metin).replace(/…/g, "").replace(/\s+/g, " ").trim();
-  sesKartiniCiz(metin, 0);
-}
-
-function sesKartiniCiz(metin, aday) {
-  if (!sesKart) return;
-  sesKart.metin = metin;
-  sesKart.aday = aday;
+// Dinleme bitince söylenen yorumlanır ve hemen yazılır; hata varsa hiçbir şey yazılmaz.
+async function sesSonucuYaz(soylenen, sekme) {
   let yorum;
   try {
-    yorum = SES_YORUMLAYICILAR[sesKart.sekme](metin, aday);
+    yorum = SES_YORUMLAYICILAR[sekme](soylenen);
   } catch (hata) {
-    yorum = { baslik: "Anlaşılamadı", satirlar: [], hata: String(hata?.message || hata) };
+    yorum = { hata: String(hata?.message || hata) };
   }
-  sesKart.yorum = yorum;
-  $("ses-kart").hidden = false;
-  sesMetni(`${SES_SEKME_ADLARI[sesKart.sekme]} · onaylayın`);
-  $("ses-kart-baslik").textContent = yorum.baslik;
-  const liste = $("ses-kart-satirlar");
-  liste.textContent = "";
-  for (const satir of yorum.satirlar) liste.append(Object.assign(document.createElement("li"), { textContent: satir }));
-  const uyarilar = [...(yorum.uyarilar || [])];
-  $("ses-kart-uyari").textContent = [yorum.hata, ...uyarilar].filter(Boolean).join("\n");
-  $("ses-kart-uyari").classList.toggle("hata", !!yorum.hata);
-  $("ses-kart-uyari").hidden = !yorum.hata && !uyarilar.length;
-  // çözücü emin değilse öbür okunuşlar sorulur
-  const adaylar = $("ses-kart-adaylar");
-  adaylar.textContent = "";
-  if (yorum.adaylar && yorum.adaylar.length > 1 && !yorum.guvenli) {
-    adaylar.append(Object.assign(document.createElement("div"), { className: "ses-aday-baslik", textContent: "Emin değilim. Hangisini söylediniz?" }));
-    yorum.adaylar.forEach((ad, i) => {
-      const dugme = Object.assign(document.createElement("button"), { className: i === aday ? "secili" : "", textContent: ad });
-      dugme.onclick = () => sesKartiniCiz(sesKart.metin, i);
-      adaylar.append(dugme);
-    });
+  if (yorum.hata || !yorum.uygula) {
+    sesSonucGoster(`Yazılmadı: ${yorum.hata || "anlaşılamadı."}`, [], true);
+    sesMetni("Yeniden söyleyin.");
+    return;
   }
-  $("ses-kaydet").disabled = !!yorum.hata || !yorum.uygula;
-}
-
-function sesKartiKapat() {
-  sesKart = null;
-  $("ses-kart").hidden = true;
-  sesMetni("İptal edildi; hiçbir şey kaydedilmedi.");
-}
-
-function sesKartiDuzelt() {
-  const kutu = $("ses-duzelt-kutu");
-  kutu.hidden = false;
-  kutu.focus();
-  kutu.setSelectionRange(kutu.value.length, kutu.value.length);
-}
-
-async function sesKartiKaydet() {
-  const kart = sesKart;
-  if (!kart?.yorum?.uygula) return;
-  $("ses-kaydet").disabled = true;
-  const basarili = await kart.yorum.uygula();
+  const basarili = await yorum.uygula();
   if (!basarili) {
-    // uygulamanın kendi uyarısı (hatalı giriş vb.) gösterildi; kart açık kalır, düzeltilip yeniden denenebilir
-    $("ses-kaydet").disabled = false;
-    sesMetni("Kaydedilemedi; uyarıya bakıp düzeltin.");
+    // uygulamanın kendi uyarısı (hatalı giriş vb.) zaten gösterildi
+    sesSonucGoster("Yazılmadı; uyarıya bakın.", [], true);
+    sesMetni("Yeniden söyleyin.");
     return;
   }
   veri.ses_kayitlari = Array.isArray(veri.ses_kayitlari) ? veri.ses_kayitlari : [];
-  const kayit = { zaman: simdiYerel(), sekme: kart.sekme, soylenen: kart.soylenen, yazilan: kart.yorum.ozet };
-  if (sesGorunen(kart.metin) !== sesGorunen(kart.soylenen)) kayit.duzeltilen = kart.metin;
-  veri.ses_kayitlari.push(kayit);
+  veri.ses_kayitlari.push({ zaman: simdiYerel(), sekme, soylenen, yazilan: yorum.ozet });
   kaydet();
-  sesKart = null;
-  $("ses-kart").hidden = true;
-  sesMetni(`Kaydedildi: ${kart.yorum.ozet}`);
+  sesSonucGoster(yorum.ozet, yorum.uyarilar || [], false);
+  sesMetni("Yazıldı. Sıradakini söylemek için düğmeye dokunun.");
+}
+
+function sesSonucGoster(metin, uyarilar, hata) {
+  const kutu = $("ses-sonuc");
+  kutu.hidden = false;
+  kutu.classList.toggle("hata", hata);
+  kutu.textContent = "";
+  kutu.append(Object.assign(document.createElement("div"), { className: "ses-sonuc-metin", textContent: metin }));
+  for (const uyari of uyarilar) kutu.append(Object.assign(document.createElement("div"), { className: "ses-sonuc-uyari", textContent: uyari }));
+}
+
+// ---- Log Tanımlama sözlüğü: yanlış anlaşılan sözcük (ya da sözcük öbeği) → doğrusu; bu telefonda saklanır ----
+const DEPO_SES_SOZLUGU = "sondajlog.ses_sozlugu";
+const SES_SOZLUGU_ILK = [["naneli", "taneli"], ["konulu", "kumlu"]];
+
+function sesSozlugu() {
+  try {
+    const liste = JSON.parse(localStorage.getItem(DEPO_SES_SOZLUGU));
+    if (Array.isArray(liste)) return liste.filter((s) => Array.isArray(s) && s.length === 2);
+  } catch (hata) { /* bozuksa ilk liste */ }
+  return SES_SOZLUGU_ILK.map((s) => [...s]);
+}
+
+function sesSozluguYaz(liste) {
+  try { localStorage.setItem(DEPO_SES_SOZLUGU, JSON.stringify(liste)); } catch (hata) { /* depo kapalıysa bu oturumda kalır */ }
+}
+
+const sesKucuk = (metin) => String(metin).toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+
+// sözcük sözcük eşleşir (parça eşleşmez: "kil" sözlükteyse "killi" değişmez); uzun öbekler önce denenir
+function sesSozlukUygula(metin) {
+  const girdiler = sesSozlugu()
+    .map(([duyulan, yazilan]) => [sesKucuk(duyulan).split(" ").filter(Boolean), String(yazilan).trim()])
+    .filter(([d]) => d.length)
+    .sort((a, b) => b[0].length - a[0].length);
+  const sozcukler = String(metin).split(/\s+/).filter(Boolean);
+  const sonuc = [];
+  for (let i = 0; i < sozcukler.length;) {
+    const bulunan = girdiler.find(([d]) => d.every((s, k) => sesKucuk(sozcukler[i + k] || "") === s));
+    if (bulunan) {
+      if (bulunan[1]) sonuc.push(bulunan[1]);
+      i += bulunan[0].length;
+    } else {
+      sonuc.push(sozcukler[i]);
+      i += 1;
+    }
+  }
+  return sonuc.join(" ");
+}
+
+function sesSozlugunuCiz() {
+  const kap = $("ses-sozluk-liste");
+  kap.textContent = "";
+  const liste = sesSozlugu();
+  if (!liste.length) kap.append(yeniOge("p", "aciklama", "Sözlük boş."));
+  liste.forEach(([duyulan, yazilan], i) => {
+    const satir = yeniOge("div", "ayar-makine");
+    const kaldir = yeniOge("button", "kucuk", "Kaldır");
+    kaldir.onclick = () => {
+      const yeni = sesSozlugu();
+      yeni.splice(i, 1);
+      sesSozluguYaz(yeni);
+      sesSozlugunuCiz();
+      ayarMesaji("ses-sozluk-mesaj", `\u201C${duyulan}\u201D kaldırıldı.`);
+    };
+    satir.append(yeniOge("span", "", `${duyulan} → ${yazilan || "(silinir)"}`), kaldir);
+    kap.append(satir);
+  });
+}
+
+function sesSozlugeEkle() {
+  const duyulan = sesKucuk($("ses-sozluk-duyulan").value);
+  const yazilan = $("ses-sozluk-yazilan").value.replace(/\s+/g, " ").trim();
+  if (!duyulan) return ayarMesaji("ses-sozluk-mesaj", "Yanlış anlaşılan sözcüğü yazın.", true);
+  if (sesKucuk(yazilan) === duyulan) return ayarMesaji("ses-sozluk-mesaj", "Doğrusu, duyulandan farklı olmalı.", true);
+  const liste = sesSozlugu().filter(([d]) => sesKucuk(d) !== duyulan);
+  liste.push([duyulan, yazilan]);
+  sesSozluguYaz(liste);
+  $("ses-sozluk-duyulan").value = "";
+  $("ses-sozluk-yazilan").value = "";
+  sesSozlugunuCiz();
+  ayarMesaji("ses-sozluk-mesaj", `\u201C${duyulan}\u201D artık \u201C${yazilan || "(silinir)"}\u201D yazılacak.`);
 }
 
 // ---- yorumlayıcılar: metin → { baslik, satirlar, uyarilar, hata, adaylar, guvenli, ozet, uygula } ----
@@ -403,65 +433,9 @@ function sesOlcuOzeti(ogeler) {
   return ogeler.filter((o) => o.tur === "olcu" || o.tur === "refu").map((o) => SesSayi.yazi(o)).join(" · ") || "(sayı yok)";
 }
 
-function sesManevraYorumu(metin, aday) {
-  const son = veri.manevralar[veri.manevralar.length - 1];
-  const onceki = son ? sayiya(son[1]) : (sayiya(oneri.baslangic) ?? 0);
-  // boş kuyuda ilk manevra her derinlikten başlayabilir (ör. 1,50); önceki bitiş yalnız kayıtlı manevra varken bağlar
-  const cozum = SesSayi.coz(metin, son ? { araliklar: true, oncekiBitis: onceki } : { araliklar: true });
-  const olcusu = (ogeler) => ogeler.filter((o) => o.tur === "olcu" || o.tur === "refu");
-  // sorulacak okunuşlar: her aralığı ileri giden ve 10 m'yi aşmayanlar
-  const gecerli = (ogeler) => {
-    let d = olcusu(ogeler).map((o) => SesSayi.metre(o));
-    if (!d.length || d.some((x) => x === null)) return false;
-    if (d.length % 2) d = [onceki, ...d];
-    for (let k = 0; k < d.length; k += 2) if (!(d[k + 1] > d[k] && d[k + 1] - d[k] <= 10)) return false;
-    return true;
-  };
-  let okunuslar = cozum.adaylar.filter(gecerli);
-  if (!okunuslar.length) okunuslar = [cozum.ogeler];
-  const ogeler = okunuslar[aday] || okunuslar[0];
-  const olculer = olcusu(ogeler);
-  const ortak = { baslik: "Eklenecek manevralar", adaylar: okunuslar.map(sesOlcuOzeti), guvenli: cozum.guvenli || okunuslar.length === 1, satirlar: [] };
-  if (olculer.some((o) => o.tur === "refu" || o.birim === "%")) return { ...ortak, hata: "Manevrada yalnız derinlik söylenir (ör. \u201Cbir elli, bir doksan beş\u201D)." };
-  let degerler = olculer.map((o) => r2(SesSayi.metre(o)));
-  if (!degerler.length) return { ...ortak, hata: "Derinlik anlaşılamadı. Anlayamadım, tekrar söyler misin?" };
-  const uyarilar = [];
-  if (degerler.length % 2) {
-    degerler = [onceki, ...degerler];
-    uyarilar.push(son ? `Yalnız bitiş söylendi; başlangıç son manevranın bitişi (${sesYazi(onceki)} m).` : `Yalnız bitiş söylendi; başlangıç ${sesYazi(onceki)} m alındı.`);
-  }
-  const ciftler = [];
-  for (let k = 0; k < degerler.length; k += 2) ciftler.push([degerler[k], degerler[k + 1]]);
-  const satirlar = ciftler.map(([bas, bit]) => {
-    const uzunluk = r2(bit - bas);
-    const tip = uzunluk <= 0 ? "hatalı" : uzunluk === sptBoyu() ? "SPT" : uzunluk === udBoyu() ? "UD" : uzunluk < sptBoyu() ? "refü SPT mi? (sorulacak)" : "K";
-    return `${sesYazi(bas)} – ${sesYazi(bit)} m · ${tip}`;
-  });
-  const hatali = ciftler.find(([bas, bit]) => r2(bit - bas) <= 0);
-  if (hatali) return { ...ortak, satirlar, uyarilar, hata: `${sesYazi(hatali[0])} – ${sesYazi(hatali[1])}: bitiş başlangıçtan büyük olmalı.` };
-  if (son && Math.abs(ciftler[0][0] - onceki) > 1e-9) uyarilar.push(`Son manevra ${sesYazi(onceki)} m'de bitiyor; bu manevra ${sesYazi(ciftler[0][0])} m'den başlıyor.`);
-  for (let k = 1; k < ciftler.length; k++) {
-    if (Math.abs(ciftler[k][0] - ciftler[k - 1][1]) > 1e-9) uyarilar.push(`${sesYazi(ciftler[k - 1][1])} ile ${sesYazi(ciftler[k][0])} arası boş kalıyor.`);
-  }
-  return {
-    ...ortak, satirlar, uyarilar,
-    ozet: ciftler.map(([a, b]) => `${sesYazi(a)}-${sesYazi(b)}`).join(", "),
-    uygula: async () => {
-      for (const [bas, bit] of ciftler) {
-        $("giris-baslangic").value = sesYazi(bas);
-        $("giris-bitis").value = sesYazi(bit);
-        const once = veri.manevralar.length;
-        await manevraEkle();
-        if (veri.manevralar.length === once) return false;
-      }
-      return true;
-    },
-  };
-}
-
-function sesSptYorumu(metin, aday) {
+function sesSptYorumu(metin) {
   const cozum = SesSayi.coz(metin, { tamsayi: true });
-  const ogeler = cozum.adaylar[aday] || cozum.ogeler;
+  const ogeler = cozum.ogeler;
   const ortak = { baslik: "SPT değerleri", adaylar: cozum.adaylar.map(sesOlcuOzeti), guvenli: cozum.guvenli, satirlar: [] };
   const olculer = ogeler.filter((o) => o.tur === "olcu" || o.tur === "refu");
   if (olculer.some((o) => o.tur === "olcu" && (o.birim === "%" || o.deger % 1 !== 0))) {
@@ -487,7 +461,8 @@ function sesSptYorumu(metin, aday) {
   const dogrulama = darbeleriDogrula(yazilar);
   const satirlar = [`${hedef}: ${yazilar.map((y) => y || "–").join(" / ")}` + (dogrulama.degerler ? ` → N = ${dogrulama.degerler[3]}` : "")];
   if (!dogrulama.degerler) return { ...ortak, satirlar, hata: dogrulama.hata };
-  const uyarilar = veri.spt_degerleri[hedef] ? [`${hedef}'in kayıtlı değerleri (${veri.spt_degerleri[hedef].slice(0, 3).join(" / ")}) değişecek.`] : [];
+  const uyarilar = veri.spt_degerleri[hedef] ? [`Önceki değerler (${veri.spt_degerleri[hedef].slice(0, 3).join(" / ")}) değiştirildi.`] : [];
+  if (!cozum.guvenli) uyarilar.push("Sayılardan emin olunamadı; kontrol edin.");
   return {
     ...ortak, satirlar, uyarilar,
     ozet: `${hedef}: ${dogrulama.degerler.slice(0, 3).join(" / ")}`,
@@ -500,7 +475,7 @@ function sesSptYorumu(metin, aday) {
   };
 }
 
-function sesKayaYorumu(metin, aday) {
+function sesKayaYorumu(metin) {
   // beş ölçü: aralık (2) + TCR, SCR, RQD; üç ölçü: seçili manevra için TCR, SCR, RQD
   const besli = SesSayi.coz(metin, { adet: 5 });
   const uclu = SesSayi.coz(metin, { adet: 3 });
@@ -516,7 +491,7 @@ function sesKayaYorumu(metin, aday) {
   };
   let okunuslar = cozum.adaylar.filter(gecerli);
   if (!okunuslar.length) okunuslar = [cozum.ogeler];
-  const ogeler = okunuslar[aday] || okunuslar[0];
+  const ogeler = okunuslar[0];
   const olculer = olcusu(ogeler);
   const ortak = { baslik: "TCR / SCR / RQD", adaylar: okunuslar.map(sesOlcuOzeti), guvenli: cozum.guvenli || okunuslar.length === 1, satirlar: [] };
   if (olculer.length !== 3 && olculer.length !== 5) {
@@ -547,7 +522,8 @@ function sesKayaYorumu(metin, aday) {
   const uyarilar = [];
   if (yuzdeler.some((y) => y > 100)) uyarilar.push("Bir değer %100'ü geçiyor; santimleri kontrol edin.");
   if (!(cm[0] >= cm[1] && cm[1] >= cm[2])) uyarilar.push("Genelde TCR ≥ SCR ≥ RQD olur; sıralamayı kontrol edin.");
-  if (veri.tcr_sonuclari.some((s) => s[0] === aralik)) uyarilar.push(`${aralik} için kayıtlı sonuç değişecek.`);
+  if (veri.tcr_sonuclari.some((s) => s[0] === aralik)) uyarilar.push(`${aralik} için önceki sonuç değiştirildi.`);
+  if (!(cozum.guvenli || okunuslar.length === 1)) uyarilar.push("Sayılardan emin olunamadı; kontrol edin.");
   return {
     ...ortak, satirlar, uyarilar,
     ozet: `${aralik}: TCR ${cm[0]} / SCR ${cm[1]} / RQD ${cm[2]} cm`,
@@ -574,7 +550,7 @@ function sesTanimHedefi() {
 }
 
 function sesTanimYorumu(metin) {
-  let yazi = sesGorunen(metin).replace(/…/g, "").replace(/\s+/g, " ").trim();
+  let yazi = sesSozlukUygula(sesGorunen(metin).replace(/…/g, "").replace(/\s+/g, " ").trim());
   const hedef = sesTanimHedefi();
   const ortak = { baslik: "Log Tanımlama", satirlar: [] };
   if (!yazi) return { ...ortak, hata: "Anlayamadım, tekrar söyler misin?" };
@@ -586,7 +562,7 @@ function sesTanimYorumu(metin) {
   const sira = hedef ? kartlar.findIndex((k) => k.contains(hedef)) + 1 : veri.birimler.length + 1;
   const yer = hedef ? `Birim ${sira} · ${birimAdi ? "birim adı" : "tanım"} (sonuna eklenir)` : `Yeni birim (Birim ${sira}) · tanım`;
   return {
-    ...ortak, satirlar: [yer, yazi], uyarilar: ["Serbest konuşmada yanlış sözcük olabilir: Düzelt ile metni değiştirebilirsiniz."],
+    ...ortak, satirlar: [yer, yazi],
     ozet: `${yer}: ${yazi}`,
     uygula: async () => {
       let kutu = hedef && hedef.isConnected ? hedef : null;
@@ -605,6 +581,6 @@ function sesTanimYorumu(metin) {
   };
 }
 
-const SES_YORUMLAYICILAR = { manevra: sesManevraYorumu, spt: sesSptYorumu, tcr: sesKayaYorumu, tanim: sesTanimYorumu };
+const SES_YORUMLAYICILAR = { spt: sesSptYorumu, tcr: sesKayaYorumu, tanim: sesTanimYorumu };
 
 sesiKur();

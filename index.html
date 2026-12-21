@@ -589,6 +589,12 @@
       <div class="yass-satiri ayar-yoksay"><span id="ayar-yoksay-sayi"></span><button id="ayar-yoksay-sifirla">Yoksayılanları Sıfırla</button></div>
     </div>
     <div class="kart">
+      <div class="kart-baslik">Sesli tanım sözlüğü <span class="ipucu">Log Tanımlama'da sesle yazarken yanlış anlaşılan sözcük, buradaki doğrusuyla değiştirilir. Örnek: "naneli" → "taneli". Birden çok sözcük de yazılabilir. Doğrusu boş bırakılırsa sözcük silinir.</span></div>
+      <div class="ayar-makineler" id="ses-sozluk-liste"></div>
+      <div class="yass-satiri"><input id="ses-sozluk-duyulan" autocomplete="off" autocapitalize="none" placeholder="Duyulan"><input id="ses-sozluk-yazilan" autocomplete="off" autocapitalize="none" placeholder="Doğrusu" enterkeyhint="done"><button class="ana" id="ses-sozluk-ekle">Ekle</button></div>
+      <div class="ayar-mesaj" id="ses-sozluk-mesaj"></div>
+    </div>
+    <div class="kart">
       <div class="kart-baslik">Genel <span class="ipucu">Açılış animasyonu bir sonraki açılışta geçerli olur.</span></div>
       <label class="onay"><input type="checkbox" id="ayar-acilis"><span>Açılışta logo animasyonunu göster</span></label>
       <p class="aciklama ayar-not" id="ayar-surum"></p>
@@ -727,18 +733,7 @@
   </div>
   <div class="ilerleme" id="ses-ilerleme" hidden><div></div></div>
   <div class="ses-metin bos" id="ses-metin"></div>
-  <div class="ses-kart" id="ses-kart" hidden>
-    <div class="ses-kart-baslik" id="ses-kart-baslik"></div>
-    <ul class="ses-kart-satirlar" id="ses-kart-satirlar"></ul>
-    <div class="ses-kart-uyari" id="ses-kart-uyari" hidden></div>
-    <div class="ses-kart-dugmeler">
-      <button class="ana" id="ses-kaydet">Kaydet</button>
-      <button id="ses-duzelt">Düzelt</button>
-      <button id="ses-iptal">İptal</button>
-    </div>
-    <input id="ses-duzelt-kutu" autocomplete="off" hidden placeholder="Söyleneni düzeltin (rakam da yazabilirsiniz)">
-    <div class="ses-kart-adaylar" id="ses-kart-adaylar"></div>
-  </div>
+  <div class="ses-sonuc" id="ses-sonuc" hidden></div>
   <ol class="ses-gecmis" id="ses-gecmis"></ol>
   <div class="ses-bilgi" id="ses-bilgi"></div>
 </div>

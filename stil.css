@@ -626,20 +626,9 @@ body.ses-var main::after { content: ""; display: block; height: 100px; }
 .ses-bilgi { margin-top: 6px; font-size: 12px; color: var(--soluk); }
 .ses-titresim { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 
-/* Sesli giriş onay kartı: büyük düğmeler (eldiven), yüksek karşıtlık */
-.ses-kart { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--cizgi); }
-.ses-kart-baslik { font-size: 13px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--soluk); }
-.ses-kart-satirlar { list-style: none; margin: 6px 0 0; padding: 0; }
-.ses-kart-satirlar li { font-size: 20px; font-weight: 700; line-height: 1.35; padding: 4px 0; border-bottom: 1px dashed var(--cizgi); word-break: break-word; }
-.ses-kart-satirlar li:last-child { border-bottom: 0; }
-.ses-kart-uyari { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 14px; white-space: pre-line;
-  background: color-mix(in srgb, var(--sari) 18%, transparent); color: var(--yazi); border: 1px solid color-mix(in srgb, var(--sari) 55%, transparent); }
-.ses-kart-uyari.hata { background: color-mix(in srgb, var(--kirmizi) 18%, transparent); border-color: color-mix(in srgb, var(--kirmizi) 60%, transparent); }
-.ses-kart-adaylar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.ses-aday-baslik { width: 100%; font-size: 14px; color: var(--soluk); }
-.ses-kart-adaylar button { min-height: 48px; font-size: 16px; font-weight: 700; }
-.ses-kart-adaylar button.secili { background: var(--vurgu); color: var(--on-accent); }
-#ses-duzelt-kutu { width: 100%; margin-top: 8px; font-size: 18px; }
-.ses-kart-dugmeler { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-top: 10px; }
-.ses-kart-dugmeler button { min-height: 56px; font-size: 17px; font-weight: 700; }
-.ses-kart-dugmeler button:disabled { opacity: .45; }
+/* Sesli giriş sonucu: yazılan (yeşil) ya da yazılmayan (kırmızı) */
+.ses-sonuc { margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--yesil) 16%, transparent); border: 1px solid color-mix(in srgb, var(--yesil) 55%, transparent); }
+.ses-sonuc.hata { background: color-mix(in srgb, var(--kirmizi) 16%, transparent); border-color: color-mix(in srgb, var(--kirmizi) 60%, transparent); }
+.ses-sonuc-metin { font-size: 20px; font-weight: 700; line-height: 1.35; word-break: break-word; }
+.ses-sonuc-uyari { margin-top: 6px; font-size: 14px; color: var(--soluk); }

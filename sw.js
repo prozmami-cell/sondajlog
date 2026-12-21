@@ -2,7 +2,7 @@
 // Motor dosyaları (motor/) uygulamanın kendi sitesinden gelir; önbelleğe girmeden önce sha256 özetleri
 // motor/ozetler.js ile denetlenir, tutmayan dosya kullanılmaz. Hiçbir dış siteye bağlanılmaz.
 importScripts("motor/ozetler.js");
-const ONBELLEK = "sondajlog-v69";  // uygulama.js'deki SURUM ile aynı tutulur
+const ONBELLEK = "sondajlog-v70";  // uygulama.js'deki SURUM ile aynı tutulur
 const MOTOR_ONBELLEGI = "logvera-motor-v2";  // ses.js'deki SES_MOTOR_ONBELLEGI ile aynı
 const UYGULAMA = [
   "./", "index.html", "stil.css", "acilis.js", "poppins-800.woff2", "uygulama.js", "isci.js", "rakam_agi.js",
